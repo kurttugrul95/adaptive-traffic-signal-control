@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Proje ozel
+.env
+!.env.example
+data-platform/data/
+data-platform/volumes/
+simulation/output/
+*.log
