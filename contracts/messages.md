@@ -142,3 +142,6 @@ Iki tarafin saatleri ayni bilgisayarda calistigi icin gercek saatler karsilastir
 - Kavsak, serit ve plan adlari: A haritayi hazirlayinca bildirir, ornekler guncellenir.
 - Yogunluk esikleri ve plan sureleri: A'nin karar servisi dokumani (`docs/`) icinde tanimlanir.
 - Toplama tanimlari (Mesaj 2): Faz 4'te gercek veriyle dogrulanir.
+- Adaptif modda simulasyon hizi ve karar gecikmesi: SUMO'yu yavaslatma veya her pencerede karari bekleme secenekleri Faz 5'te A ve B birlikte kararlastirir.
+- Arac bazli metrikler (seyahat suresi, throughput, durus sayisi): SUMO'nun tripinfo ciktisindan gelir, kosu bitince ClickHouse'a dosyadan toplu yuklenir.
+- occupancy: SUMO yuzde (0-100) verir, A tarafinda 100'e bolunerek 0-1 yapilir.
