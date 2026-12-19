@@ -39,8 +39,11 @@ curl -s -A "traffic-signal-course-project" --data-urlencode "data@izmit_overpass
 - OSM'de her kol ayri `traffic_signals` dugumu olarak etiketli oldugundan `netconvert` iki gercek kavsagi
   (merkez ve kuzey) parcalara bolup her koluna ayri isik veriyordu. Bunlar `izmit_joins.nod.xml` ile birlestirildi.
 - Harita sinirinda kalan tek kollu sahte isik (dugum `9650156363`) kaldirildi (`tls.unset`).
-- Isik planlari `netconvert`'in urettigi sabit sureli planlardir (dongu 90 sn). Sabit sureli kosularda bunlar
-  oldugu gibi kullanilir, adaptif kosularda karar servisi bu planlarin yerine onceden tanimli planlari uygular.
+- Merkez ve kuzey kavsaklarin icindeki isiksiz ara dugumler de ayni kavsaga katildi. Disarida kaldiklarinda
+  araclar kavsak icinde kilitleniyordu (her 2 sn'de bir arac talebinde araclarin yaklasik %14'u isinlaniyordu).
+- Sabit sureli temel plan `map/fixed_plan.add.xml`: SUMO `tlsCycleAdaptation.py` (Webster yontemi) ile
+  normal senaryonun talebinden hesaplanir. `netconvert`'in varsayilan 90 sn planina gore normal talepte
+  bekleme suresi yaklasik yariya indi, boylece adaptif sistem zayif degil makul bir plana karsi karsilastirilir.
 
 ### Isikli kavsaklar
 
@@ -52,21 +55,61 @@ Agda 7 isik programi var. Yerel koordinatlar (x, y) metredir, sol alt kose (0, 0
 | 2 | 168, 326 | 6 / 10 | 12 | |
 | 3 | 414, 347 | 4 / 7 | 8 | #2'ye 200-227 m |
 | 4 | 49, 602 | 2 / 3 | 4 | bati |
-| 5 | 242, 658 | 8 / 14 | 10 | **merkez**, Gazanfer Bilge Blv. x Cumhuriyet/Ataturk (Milli Irade Meydani cevresi) |
+| 5 | 239, 655 | 11 / 21 | 12 | **merkez**, Gazanfer Bilge Blv. x Cumhuriyet/Ataturk (Milli Irade Meydani cevresi) |
 | 6 | 362, 661 | 3 / 5 | 6 | Ataturk Blv. / Gelibolu Sk. / Sehit Rafet Karacan Blv., #5'e 53-69 m |
-| 7 | 191, 987 | 4 / 8 | 4 | kuzey, Gazanfer Bilge Blv. x Turan Gunes Cd., #5'e 280 m |
+| 7 | 192, 985 | 12 / 22 | 12 | kuzey, Gazanfer Bilge Blv. x Turan Gunes Cd., #5'e yaklasik 280 m |
 
-#2 - #7 arasindaki alti kavsak arac yolundan birbirine ulasabilir (600 m altindaki en kisa yol olculdu: 53-558 m).
-#1'e yalnizca #2'den 586 m ile ulasilir, #1'den diger kavsaklara 600 m icinde yol bulunmadi.
+Olculen ve yonetilecek uc kavsak (`config.toml` icindeki `[intersections]`): `junction_1` = #5 (merkez),
+`junction_2` = #6, `junction_3` = #7. Uzun SUMO kimlikleri yerine mesajlarda bu kisa adlar kullanilir.
+Kavsak, serit ve plan adlari `contracts/messages.md` bolum 8'e ayri bir PR ile bildirilecek.
 
-Karar servisinin yonetecegi uc kavsak onerisi: **#5, #6, #7** (Milli Irade Meydani cevresi ve kuzeye giden ana cadde).
-Bu secim deney tasariminda kesinlesir. Kesinlesince `intersection_id` adlari ve serit listeleri
-`contracts/messages.md` bolum 8'e PR ile bildirilir. SUMO'daki gercek kimlikler cok uzun oldugundan
-(`cluster_5696237808_...`) `intersection_id` icin `junction_1`, `junction_2`, `junction_3` gibi kisa adlar kullanilacak
-ve eslesme bir ayar dosyasinda tutulacaktir.
+Bilinen kisit: kirpilmis agin uclarinda bazi yonler baglanmiyor. Rota uretirken `--validate` ile gecersiz rotalar elenir.
 
-### Dogrulama
+## Kurulum
 
-- Rastgele trafikle 600 sn'lik deneme: 380 arac girdi, 2 isinlanma, calisma suresi 0,3 sn.
-- Ag cizilip gozle kontrol edildi; sahte tek kollu isik kalmadi.
-- Bilinen kisit: kirpilmis agin uclarinda bazi yonler baglanmiyor. Rota uretirken `--validate` ile gecersiz rotalar elenmelidir.
+SUMO 1.28.0 ve Python 3.12 gerekir. Depo kokunden:
+
+```
+python -m venv simulation/.venv
+simulation/.venv/Scripts/python -m pip install -r simulation/requirements.txt
+```
+
+Linux'ta `Scripts` yerine `bin` yazilir.
+
+## Senaryolar
+
+| Senaryo | Talep (1800 sn) | Arac |
+|---|---|---|
+| `normal` | her 3 sn'de bir arac | 600 |
+| `yogun_1` | her 2 sn'de bir arac | 900 |
+| `yogun_2` | normal + 600-1200 sn arasinda iki yonden ani yigilma | 775 |
+
+Rota dosyalari Git'te durur; sabit ve adaptif kosular ayni dosyayi kullanir. Yeniden uretmek icin
+(rota dosyalari ve sabit plan degisir):
+
+```
+simulation/.venv/Scripts/python simulation/scenarios/generate.py
+```
+
+## Kosu ve olcum ureticisi
+
+```
+simulation/.venv/Scripts/python simulation/run_sim.py --scenario normal --repeat 1 --sink file
+```
+
+- `--sink kafka` (varsayilan) mesajlari `config.toml`'daki topic'e yazar. Adres `KAFKA_BOOTSTRAP` ile degistirilebilir.
+- `--sink file` Kafka gerektirmez, `output/<run_id>/measurements.jsonl` dosyasina yazar.
+- `tripinfo.xml` ve `statistics.xml` ayni klasore yazilir.
+- `--repeat` ayni zamanda SUMO tohumudur.
+- Gelen seritlerin bazilari cok kisa oldugu icin her serit olcumu yukari yonde en az 60 m'ye uzatilir;
+  `lane_id` kavsaga giren seridin adidir.
+
+### Sabit planla ilk olcumler (tohum 1)
+
+| Senaryo | `junction_1` ort. kuyruk | `junction_2` | `junction_3` | Isinlanma |
+|---|---|---|---|---|
+| `normal` | 11,9 | 1,1 | 1,1 | 2 |
+| `yogun_1` | 38,6 | 13,1 | 3,1 | 25 |
+| `yogun_2` | 42,0 | 15,8 | 6,2 | 2 |
+
+`--mode adaptive` ve Kafka'ya gercek yazma henuz eklenmedi / denenmedi.
