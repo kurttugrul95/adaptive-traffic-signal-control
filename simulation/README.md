@@ -112,4 +112,57 @@ simulation/.venv/Scripts/python simulation/run_sim.py --scenario normal --repeat
 | `yogun_1` | 38,6 | 13,1 | 3,1 | 25 |
 | `yogun_2` | 42,0 | 15,8 | 6,2 | 2 |
 
-`--mode adaptive` ve Kafka'ya gercek yazma henuz eklenmedi / denenmedi.
+## Karar servisi (adaptif mod)
+
+```
+simulation/.venv/Scripts/python simulation/run_sim.py --scenario yogun_1 --mode adaptive --sink file
+```
+
+Dosyalar: `controller.py` (karar mantigi, SUMO'dan bagimsiz), `decision_service.py` (karari TraCI ile uygular,
+Mesaj 3 uretir), `indicators.py` (gostergeler).
+
+- Her kavsak icin her 30 sn'lik gosterge penceresinde bir karar (`keep` / `switch`) uretilir.
+- `avg_queue_length >= high_on` olan 3 ardisik pencere -> `plan_high`.
+- `plan_high` iken `avg_queue_length < high_off` olan 3 ardisik pencere -> `plan_default` (histerezis).
+- Iki degisiklik arasinda en az 120 sn gecer (minimum kontrol araligi).
+- Sinyal aniden atlamasin diye degisiklik, mevcut dongu basa dondugunde uygulanir.
+- `plan_high`: `map/high_plan.add.xml`, `yogun_1` talebinden Webster yontemiyle hesaplanir.
+
+| Kavsak | high_on | high_off | low_below |
+|---|---|---|---|
+| `junction_1` | 18 | 10 | 6 |
+| `junction_2` | 8 | 4 | 2 |
+| `junction_3` | 8 | 4 | 2 |
+
+Esikler yalnizca ayar tohumlari **101-103** ile secildi; raporlanan kosular **1-3** tohumlarini kullanir.
+
+Karar servisi, TraCI baglantisi tek oldugu icin kosucunun surecinde calisir.
+
+`--sink file` modunda gostergeler Spark yerine `indicators.py` icindeki yerel hesapla (sozlesmedeki tanimlarla)
+uretilir. `--sink kafka` modunda `traffic.indicators` topic'inden okunur ve kararlar `traffic.decisions`
+topic'ine yazilir.
+
+## Deneyler ve analiz
+
+```
+simulation/.venv/Scripts/python simulation/experiments.py --sink file --jobs 8
+simulation/.venv/Scripts/python simulation/analyze.py
+simulation/.venv/Scripts/python -m unittest discover -s simulation/tests
+```
+
+Sonuclar `results/` klasorundedir: `summary.md` (tablolar), `comparison.png` (grafik), `runs.csv`, `summary.csv`.
+
+Kisa ozet (3 tekrar ortalamasi, adaptif / sabit farki):
+
+| Senaryo | Bekleme suresi | Seyahat suresi | Tamamlanan yolculuk |
+|---|---|---|---|
+| `normal` | +0,2% | 0,0% | +0,2% |
+| `yogun_1` | -10,8% | -7,6% | +4,7% |
+| `yogun_2` | -4,4% | -3,7% | +3,1% |
+
+Sonuclari yorumlarken:
+
+- `yogun_2`'deki farklar standart sapmaya yakin buyuklukte; 3 tekrar kesin bir istatistiksel sonuc vermez.
+- `yogun_2`'de isinlanma sayisi artti (3,3 -> 5,0).
+- Bu kosular Kafka ve Spark **olmadan** alindi. Uctan uca gecikme ve islenen kayit/saniye henuz olculmedi,
+  Kafka modu henuz denenmedi.
