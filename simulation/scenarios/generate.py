@@ -28,15 +28,15 @@ def write_without_comments(source, target):
     return text
 
 
-def make_fixed_plan(config):
-    """Normal senaryonun talebinden sabit sureli (Webster) isik planini hesaplar."""
+def make_plan(config, scenario, key, program):
+    """Bir senaryonun talebinden sabit sureli (Webster) isik planini hesaplar."""
     network = str(BASE_DIR / config["simulation"]["network"])
     with tempfile.TemporaryDirectory() as tmp:
         plan = Path(tmp) / "plan.add.xml"
         run([sys.executable, str(sumo_home() / "tools" / "tlsCycleAdaptation.py"),
-             "-n", network, "-r", str(OUT_DIR / "normal.rou.xml"), "-o", str(plan), "-p", "fixed"])
-        text = write_without_comments(plan, BASE_DIR / config["simulation"]["fixed_plan"])
-    print(f"sabit plan: {text.count('<tlLogic ')} kavsak -> {config['simulation']['fixed_plan']}")
+             "-n", network, "-r", str(OUT_DIR / f"{scenario}.rou.xml"), "-o", str(plan), "-p", program])
+        text = write_without_comments(plan, BASE_DIR / config["simulation"][key])
+    print(f"plan {program}: {text.count('<tlLogic ')} kavsak -> {config['simulation'][key]}")
 
 
 def generate(name, config):
@@ -82,7 +82,9 @@ def main():
         for name, vehicles in pool.map(lambda n: generate(n, config), names):
             print(f"{name}: {vehicles} arac -> scenarios/{name}.rou.xml")
     if "normal" in names:
-        make_fixed_plan(config)
+        make_plan(config, "normal", "fixed_plan", "fixed")
+    if "yogun_1" in names:
+        make_plan(config, "yogun_1", "high_plan", "high")
 
 
 if __name__ == "__main__":

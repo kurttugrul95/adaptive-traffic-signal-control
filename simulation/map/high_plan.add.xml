@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<additional xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/additional_file.xsd">
+    <tlLogic id="cluster_10233342930_1295374356_2042981016_9652934399_#3more" type="static" programID="high" offset="0">
+        <phase duration="8" state="GrrrrrrGg"/>
+        <phase duration="4" state="yrrrrrryy"/>
+        <phase duration="4" state="rrrrGGGrr"/>
+        <phase duration="4" state="rrrryyyrr"/>
+        <phase duration="4" state="rGGGrrrrr"/>
+        <phase duration="4" state="rGyyrrrrr"/>
+        <phase duration="4" state="GGrrrrrrr"/>
+        <phase duration="4" state="Gyrrrrrrr"/>
+    </tlLogic>
+    <tlLogic id="cluster_1295374310_4883615017_9585907953" type="static" programID="high" offset="0">
+        <phase duration="8" state="Grr"/>
+        <phase duration="4" state="yrr"/>
+        <phase duration="4" state="rGG"/>
+        <phase duration="4" state="ryy"/>
+    </tlLogic>
+    <tlLogic id="cluster_1295374326_2363062624_2363062636_5661714310_#13more" type="static" programID="high" offset="0">
+        <phase duration="4" state="rrrrrGGrGGGGgGGGGrrrrrrrrrrrGrrrrrrr"/>
+        <phase duration="4" state="rrrrrGGryyyyyGGGGrrrrrrrrrrrGrrrrrrr"/>
+        <phase duration="4" state="rrrrrGGrrrrrrGGGGGGGGrrrrrrrGrrrrrrr"/>
+        <phase duration="4" state="rrrrrGGrrrrrrGGyyyyyyrrrrrrrGrrrrrrr"/>
+        <phase duration="6" state="rrrrrGGrrrrrrGGrrrrrrGGGGgrrGGrrrrGG"/>
+        <phase duration="4" state="rrrrrGGrrrrrrGGrrrrrryyyyyrrGyrrrryy"/>
+        <phase duration="4" state="GGGGGGGrrrrrrGGrrrrrrrrrrrrrGrrrrrrr"/>
+        <phase duration="4" state="yyyyyyyrrrrrrGGrrrrrrrrrrrrrGrrrrrrr"/>
+        <phase duration="9" state="rrrrrrrGrrrrrGGrrrrrrrrrrrrrGGGGGgrr"/>
+        <phase duration="4" state="rrrrrrryrrrrrGGrrrrrrrrrrrrrGyyyyyrr"/>
+        <phase duration="6" state="GrrrGGGrrrrGgGGGGrrrrrrrrrGGGrrrrrrr"/>
+        <phase duration="4" state="yrrryGGrrrrGgGGGGrrrrrrrrryyGrrrrrrr"/>
+    </tlLogic>
+    <tlLogic id="cluster_1327577725_1327577728_1369372606_1369372614_#11more" type="static" programID="high" offset="0">
+        <phase duration="4" state="rrGGGGGGGGGGrGGrrrrrrrrGGGGGrrrrrr"/>
+        <phase duration="4" state="rryyyyGGGGGGrGGrrrrrrrrGGGGGrrrrrr"/>
+        <phase duration="6" state="rrrrrrGGGGGGrGGGGGGrrrrGGGGGrrrrrr"/>
+        <phase duration="4" state="rrrrrrGGGGGGryGyyyyrrrryGGGGrrrrrr"/>
+        <phase duration="7" state="rrrrrrGGGGGGrrGrrrrGGGGrGGGGrrGrrr"/>
+        <phase duration="4" state="rrrrrrGGGGGGrrGrrrryyyyrGGGGrrGrrr"/>
+        <phase duration="4" state="GGrrrrGGGGGGrrGrrrrrrrrGGGGGrrGGGG"/>
+        <phase duration="4" state="GGrrrrGGGGGGrrGrrrrrrrrGGGyyrryyyy"/>
+        <phase duration="4" state="GGrGGGGGGGGGrGGrrrrrrrrGGGrrGGrrrr"/>
+        <phase duration="4" state="GGrGGyGGGGyyryGrrrrrrrrGGGrryyrrrr"/>
+        <phase duration="4" state="GGrGGrGGGGrrGrGrrrGrrrrGGGGGrrrrrr"/>
+        <phase duration="4" state="yyrGGrGGGGrryrGrrryrrrrGGGGGrrrrrr"/>
+    </tlLogic>
+    <tlLogic id="cluster_1690962129_2373663215_2373663216_9650156413_#3more" type="static" programID="high" offset="0">
+        <phase duration="5" state="GggrrrGGg"/>
+        <phase duration="4" state="yyyrrrGyy"/>
+        <phase duration="7" state="rrrGGgGrr"/>
+        <phase duration="4" state="rrryyyGrr"/>
+    </tlLogic>
+    <tlLogic id="cluster_2109305880_2109305910_6520959034_6520959036_#1more" type="static" programID="high" offset="0">
+        <phase duration="4" state="rrrGGGGGGGGGrr"/>
+        <phase duration="4" state="rrryyyyyGGGGrr"/>
+        <phase duration="6" state="rrrrrrrrGGGGGG"/>
+        <phase duration="4" state="rrrrrrrrGGGGyy"/>
+        <phase duration="10" state="GGgGrrrrGGGGrr"/>
+        <phase duration="4" state="yyyGrrrrGGGGrr"/>
+    </tlLogic>
+    <tlLogic id="joinedS_13203276370_cluster_1295374297_1295374327_9652934396_9652934397_cluster_2363062583_9652934398" type="static" programID="high" offset="0">
+        <phase duration="4" state="GGrrrrrrrrrrrr"/>
+        <phase duration="4" state="yyrrrrrrrrrrrr"/>
+        <phase duration="4" state="rrGGGGrrrrrrrr"/>
+        <phase duration="4" state="rryyyyrrrrrrrr"/>
+        <phase duration="4" state="rrrrrrGGGrrrrr"/>
+        <phase duration="4" state="rrrrrryyyrrrrr"/>
+        <phase duration="7" state="rrrrrrrrrGGrrr"/>
+        <phase duration="4" state="rrrrrrrrryyrrr"/>
+        <phase duration="4" state="rrrrrrrrrrrGGr"/>
+        <phase duration="4" state="rrrrrrrrrrryyr"/>
+        <phase duration="9" state="rrrrrrrrrrrrrG"/>
+        <phase duration="4" state="rrrrrrrrrrrrry"/>
+    </tlLogic>
+</additional>

@@ -16,10 +16,38 @@ approach_length_m = 60
 time_to_teleport_s = 300
 # Sabit sureli temel plan: normal talepten Webster yontemiyle hesaplanir (scenarios/generate.py)
 fixed_plan = "map/fixed_plan.add.xml"
+# Yuksek yogunluk plani: ayni yontemle yogun_1 talebinden hesaplanir
+high_plan = "map/high_plan.add.xml"
 
 # SUMO program kimligi -> mesajlardaki current_plan_id
 [plans]
 "fixed" = "plan_default"
+"high" = "plan_high"
+
+# Karar servisi (controller.py)
+[control]
+window_s = 30
+consecutive_windows = 3
+min_interval_s = 120
+# Adaptif + Kafka modunda pencerenin gostergesi icin en fazla beklenecek gercek sure (sn)
+indicator_wait_s = 10
+
+# avg_queue_length esikleri (arac). high_off < high_on histerezistir.
+# Esikler yalnizca ayar tohumlari 101-103 ile secildi; rapor kosulari 1-3 tohumlarini kullanir.
+[control.thresholds.junction_1]
+high_on = 18
+high_off = 10
+low_below = 6
+
+[control.thresholds.junction_2]
+high_on = 8
+high_off = 4
+low_below = 2
+
+[control.thresholds.junction_3]
+high_on = 8
+high_off = 4
+low_below = 2
 
 # Mesajlardaki intersection_id -> SUMO trafik isigi kimligi
 [intersections]

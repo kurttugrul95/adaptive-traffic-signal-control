@@ -19,11 +19,11 @@ class FileSink:
 
 
 class KafkaSink:
-    def __init__(self, config):
+    def __init__(self, config, topic_key="topic_measurements"):
         from kafka import KafkaProducer
 
         servers = os.environ.get("KAFKA_BOOTSTRAP", config["kafka"]["bootstrap_servers"])
-        self._topic = config["kafka"]["topic_measurements"]
+        self._topic = config["kafka"][topic_key]
         self._producer = KafkaProducer(bootstrap_servers=servers, linger_ms=20)
         self._error = None
 

@@ -5,10 +5,13 @@ Mesaj bicimi: contracts/messages.md, Mesaj 1.
 """
 import argparse
 import time
+from pathlib import Path
 
 import sumolib
 import traci
 
+from decision_service import DecisionService
+from indicators import KafkaIndicators, LocalWindows
 from sinks import FileSink, KafkaSink
 from sumo_env import BASE_DIR, load_config, sumo_binary
 
@@ -65,8 +68,10 @@ def measure(group, lengths):
 
 def parse_args(config):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--config", help="baska bir ayar dosyasi (varsayilan config.toml)")
     parser.add_argument("--scenario", required=True, choices=list(config["scenarios"]))
-    parser.add_argument("--mode", default="fixed", choices=["fixed"], help="adaptive: karar servisiyle eklenecek")
+    parser.add_argument("--mode", default="fixed", choices=["fixed", "adaptive"])
+    parser.add_argument("--out", help="cikti klasoru (varsayilan output/<run_id>)")
     parser.add_argument("--repeat", type=int, default=1, help="tekrar numarasi, ayni zamanda SUMO tohumu")
     parser.add_argument("--sink", default="kafka", choices=["kafka", "file"])
     parser.add_argument("--duration", type=int, default=config["simulation"]["duration_s"])
@@ -75,11 +80,11 @@ def parse_args(config):
 
 
 def main():
-    config = load_config()
-    args = parse_args(config)
+    args = parse_args(load_config())
+    config = load_config(args.config)
     sim = config["simulation"]
     run_id = f"{args.scenario}_{args.mode}_r{args.repeat}"
-    out_dir = BASE_DIR / "output" / run_id
+    out_dir = Path(args.out) if args.out else BASE_DIR / "output" / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
     net_path = str(BASE_DIR / sim["network"])
@@ -95,22 +100,40 @@ def main():
         sumo_binary("sumo-gui" if args.gui else "sumo"),
         "-n", net_path,
         "-r", str(BASE_DIR / "scenarios" / f"{args.scenario}.rou.xml"),
-        "-a", str(BASE_DIR / sim["fixed_plan"]),
+        "-a", ",".join(str(BASE_DIR / sim[key]) for key in
+                       (["fixed_plan", "high_plan"] if args.mode == "adaptive" else ["fixed_plan"])),
         "--seed", str(args.repeat),
         "--time-to-teleport", str(sim["time_to_teleport_s"]),
         "--tripinfo-output", str(out_dir / "tripinfo.xml"),
+        "--tripinfo-output.write-unfinished", "true",
         "--statistic-output", str(out_dir / "statistics.xml"),
         "--no-step-log", "true",
     ])
+    # Sonradan yuklenen program etkin olur; her kosu varsayilan planla baslar
+    for tls_id in (t for t in traci.trafficlight.getIDList()):
+        traci.trafficlight.setProgram(tls_id, "fixed")
+
+    service = windows = source = None
+    if args.mode == "adaptive":
+        publisher = KafkaSink(config, "topic_decisions") if args.sink == "kafka" else None
+        service = DecisionService(config, out_dir / "decisions.jsonl", publisher)
+        if args.sink == "kafka":
+            source = KafkaIndicators(config, run_id)  # gostergeleri Spark uretir
+        else:
+            windows = LocalWindows(config["control"]["window_s"])
+
     sent = 0
     try:
         next_sample = sim["sample_interval_s"]
         while traci.simulation.getTime() < args.duration:
             traci.simulationStep()
             now = traci.simulation.getTime()
+            if service:
+                service.apply_pending()
             if now < next_sample:
                 continue
             next_sample += sim["sample_interval_s"]
+            batch = []
             for name, tls_id in config["intersections"].items():
                 program = traci.trafficlight.getProgram(tls_id)
                 for lane_id, group in groups[name].items():
@@ -127,11 +150,37 @@ def main():
                         "event_ts_ms": int(time.time() * 1000),
                     }
                     sink.send(name, message)
+                    batch.append(message)
                     sent += 1
+            if windows:
+                for indicator in windows.add(now, batch):
+                    service.handle(indicator)
+            elif source:
+                for indicator in wait_indicators(source, now, config):
+                    service.handle(indicator)
     finally:
         traci.close()
         sink.close()
-    print(f"{run_id}: {sent} olcum mesaji, ciktilar {out_dir}")
+        if source:
+            source.close()
+        if service:
+            service.close()
+    switches = f", {service.switches} plan degisikligi" if service else ""
+    print(f"{run_id}: {sent} olcum mesaji{switches}, ciktilar {out_dir}")
+
+
+def wait_indicators(source, now, config):
+    """Gelen gostergeleri okur. Pencere sinirinda, Spark yetissin diye sinirli sure bekler."""
+    found = source.poll()
+    window = config["control"]["window_s"]
+    if now % window or now <= window:
+        return found
+    # Spark bir pencereyi ancak sonraki verileri gorunce kapatir: bir onceki pencere beklenir
+    deadline = time.time() + config["control"]["indicator_wait_s"]
+    expected = now - window
+    while time.time() < deadline and not any(m["window_end_sim_s"] >= expected for m in found):
+        found += source.poll(timeout_ms=200)
+    return found
 
 
 if __name__ == "__main__":
