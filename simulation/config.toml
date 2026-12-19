@@ -1,0 +1,57 @@
+# Simulation tarafinin ayar dosyasi. Topic, servis adi ve parametreler koda gomulmez.
+# Kafka adresi KAFKA_BOOTSTRAP ortam degiskeni ile de verilebilir (Docker icin).
+
+[kafka]
+bootstrap_servers = "localhost:9092"
+topic_measurements = "traffic.measurements"
+topic_indicators = "traffic.indicators"
+topic_decisions = "traffic.decisions"
+
+[simulation]
+network = "map/izmit.net.xml"
+duration_s = 1800
+sample_interval_s = 5
+# Gelen serit olcumu yukari yonde en az bu uzunluga kadar uzatilir (metre)
+approach_length_m = 60
+time_to_teleport_s = 300
+# Sabit sureli temel plan: normal talepten Webster yontemiyle hesaplanir (scenarios/generate.py)
+fixed_plan = "map/fixed_plan.add.xml"
+
+# SUMO program kimligi -> mesajlardaki current_plan_id
+[plans]
+"fixed" = "plan_default"
+
+# Mesajlardaki intersection_id -> SUMO trafik isigi kimligi
+[intersections]
+junction_1 = "cluster_1295374326_2363062624_2363062636_5661714310_#13more"
+junction_2 = "cluster_2109305880_2109305910_6520959034_6520959036_#1more"
+junction_3 = "cluster_1327577725_1327577728_1369372606_1369372614_#11more"
+
+# Talep uretimi (scenarios/generate.py). period_s: iki arac girisi arasi ortalama sure.
+[demand]
+seed = 42
+fringe_factor = 10
+min_distance_m = 200
+
+[scenarios.normal]
+period_s = 3.0
+
+[scenarios.yogun_1]
+period_s = 2.0
+
+# Normal talebin ustune belirli bir aralikta yon agirlikli ani yigilma
+[scenarios.yogun_2]
+period_s = 3.0
+surge_begin_s = 600
+surge_end_s = 1200
+
+# kaynak kenar, hedef kenar, saatlik arac sayisi
+[[scenarios.yogun_2.surge]]
+from = "875606265#0"
+to = "83239149#1"
+vehs_per_hour = 600
+
+[[scenarios.yogun_2.surge]]
+from = "200976644#0"
+to = "227656432"
+vehs_per_hour = 450
