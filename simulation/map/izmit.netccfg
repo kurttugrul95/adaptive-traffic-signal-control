@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- netconvert ayar dosyasi: OSM -> SUMO yol agi.
+     Calistirma (simulation/map klasorunden):  netconvert -c izmit.netccfg
+     Harita verisi: (c) OpenStreetMap contributors (ODbL) -->
+<configuration>
+    <input>
+        <osm-files value="izmit_raw.osm"/>
+        <node-files value="izmit_joins.nod.xml"/>
+    </input>
+    <output>
+        <output-file value="izmit.net.xml"/>
+        <output.street-names value="true"/>
+    </output>
+    <processing>
+        <!-- yalnizca otomobil yollari: tramvay, bisiklet, yaya elenir -->
+        <keep-edges.by-vclass value="passenger"/>
+        <remove-edges.isolated value="true"/>
+        <geometry.remove value="true"/>
+        <roundabouts.guess value="true"/>
+        <junctions.join value="true"/>
+        <junctions.join-dist value="25"/>
+    </processing>
+    <tls_building>
+        <tls.guess-signals value="true"/>
+        <tls.join value="true"/>
+        <!-- harita siniri uc noktasindaki tek kollu sahte isik -->
+        <tls.unset value="9650156363"/>        <tls.default-type value="static"/>
+    </tls_building>
+    <report>
+        <verbose value="true"/>
+    </report>
+</configuration>

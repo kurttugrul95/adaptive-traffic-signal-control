@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OSM'de her kol ayri dugum olarak etiketlendigi icin netconvert bu kavsaklari
+     otomatik birlestirmiyor. Her <join> bir gercek kavsagin kollarini tek dugume toplar. -->
+<nodes>
+    <!-- merkez: Gazanfer Bilge Bulvari x Cumhuriyet / Ataturk (Milli Irade Meydani cevresi) -->
+    <join nodes="5696237808 9449574100 9449574102 9449574120 9449574126 9449574125 9449574117 9449574110"/>
+    <!-- kuzey: Gazanfer Bilge Bulvari x Turan Gunes Caddesi -->
+    <join nodes="9797041622 9797041623 9797041624 9797041625"/>
+</nodes>
