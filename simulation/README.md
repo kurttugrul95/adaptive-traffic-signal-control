@@ -142,6 +142,47 @@ Karar servisi, TraCI baglantisi tek oldugu icin kosucunun surecinde calisir.
 uretilir. `--sink kafka` modunda `traffic.indicators` topic'inden okunur ve kararlar `traffic.decisions`
 topic'ine yazilir.
 
+## Gercek veri platformuyla calisma (Kafka + Spark + ClickHouse)
+
+Platform `data-platform/` klasorundedir (Developer B). Baslatmak icin o klasorun README'sine bakin; ozet:
+
+```
+cd data-platform
+cp .env.example .env          # CHANGE_ME parolalarini degistirin
+docker compose --env-file .env --env-file config/platform.env up -d
+```
+
+Sonra, depo kokunden bir kosu (`--sink kafka` varsayilandir):
+
+```
+simulation/.venv/Scripts/python simulation/run_sim.py --scenario yogun_1 --mode adaptive --repeat 1
+```
+
+Adaptif modda kosucu her 30 sn'lik pencere sinirinda, bir onceki pencerenin uc kavsak gostergesi
+`traffic.indicators`'tan gelene kadar (en fazla `indicator_wait_s`) simulasyonu bekletir. Boylece karar,
+gostergenin varis zamanina degil simulasyon saatine baglidir ve kosular tekrarlanabilir. Spark gecikmesi
+simulasyonun duraklama suresini belirler (asagidaki olcumlere bakin).
+
+**Onemli: bir platform ayaginda tek kosu.** Spark isi tek bir kuresel watermark kullanir. Bir kosu simulasyon
+saatini 1800'e tasiyinca, sonraki kosunun (saat yeniden 0'dan baslar) olcumleri "gec veri" sayilip atilir ve
+hic gosterge uretilmez. Bu nedenle birden fazla kosu icin her kosudan once Kafka topic'leri ve Spark
+kapsayicisi sifirlanmalidir; `kafka_experiments.py` bunu otomatik yapar (ClickHouse verisi korunur,
+`data-platform/spark/indicators_job.py` degistirilmez):
+
+```
+simulation/.venv/Scripts/python simulation/kafka_experiments.py --compose-dir data-platform
+```
+
+Bu betik 18 kosuyu sirayla yapar, kosu basina yaklasik 1,5 (sabit) ve 12 (adaptif) dakika surer.
+Sonra gecikme ve islenen kayit/saniye, B'nin ClickHouse tablolarindan okunur:
+
+```
+CLICKHOUSE_PASSWORD=... simulation/.venv/Scripts/python simulation/pipeline_metrics.py
+```
+
+Spark gostergelerinin dogrulugu: ayni olcumlerden `indicators.py` icindeki yerel hesapla bulunan degerler
+ile Spark'inkiler arasindaki en buyuk fark 0,0005'tir (yalnizca yuvarlama).
+
 ## Deneyler ve analiz
 
 ```
