@@ -44,6 +44,24 @@ def purge_run(compose_dir, run_id, tables=("measurements", "indicators", "decisi
                        capture_output=True, check=True)
 
 
+def wait_drained(compose_dir, run_id, quiet_s=30, limit_s=300):
+    """ClickHouse'taki olcum+gosterge sayisi quiet_s boyunca degismeyene dek bekler (Spark yetissin)."""
+    env = read_env(compose_dir)
+    query = (f"SELECT (SELECT count() FROM measurements WHERE run_id='{run_id}') + "
+             f"(SELECT count() FROM indicators WHERE run_id='{run_id}') * 1000 FORMAT TSV")
+    last, since, started = None, time.time(), time.time()
+    # Spark once olcumleri, gostergeleri daha gec yazar: gostergeler gorunene kadar "sabit" sayma
+    while time.time() - started < limit_s:
+        out = subprocess.run(["docker", "exec", "clickhouse", "clickhouse-client", "--user", env["CLICKHOUSE_USER"],
+                              "--password", env["CLICKHOUSE_PASSWORD"], "--database", env["CLICKHOUSE_DB"], "-q", query],
+                             capture_output=True, text=True).stdout.strip()
+        if out != last:
+            last, since = out, time.time()
+        elif time.time() - since >= quiet_s and out and int(out) >= 17280 + 1000 * 170:
+            return
+        time.sleep(5)
+
+
 def is_done(out_dir, mode):
     needed = ["statistics.xml", "measurements.jsonl"] + (["latency.csv", "decisions.jsonl"] if mode == "adaptive" else [])
     return all((out_dir / name).exists() and (out_dir / name).stat().st_size > 0 for name in needed) \
@@ -108,7 +126,7 @@ def main():
         if result.returncode:
             print(result.stderr[-800:])
             raise SystemExit(1)
-        time.sleep(15)  # Spark son pencereleri ClickHouse'a yazsin
+        wait_drained(args.compose_dir, run_id)  # sifirlamadan once Spark butun pencereleri yazsin
         (out_dir / "done").write_text("tamam\n", encoding="utf-8")
 
 
