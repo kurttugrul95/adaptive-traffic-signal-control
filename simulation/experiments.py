@@ -7,6 +7,7 @@ import argparse
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from sumo_env import BASE_DIR, load_config
 
@@ -19,6 +20,7 @@ def main():
     parser.add_argument("--scenarios", nargs="+", default=list(config["scenarios"]))
     parser.add_argument("--modes", nargs="+", default=["fixed", "adaptive"])
     parser.add_argument("--jobs", type=int, default=None)
+    parser.add_argument("--out-root", default=str(BASE_DIR / "output"), help="kosu ciktilarinin klasoru")
     args = parser.parse_args()
     jobs = args.jobs or (1 if args.sink == "kafka" else 4)
 
@@ -28,7 +30,8 @@ def main():
         scenario, mode, repeat = job
         result = subprocess.run(
             [sys.executable, str(BASE_DIR / "run_sim.py"), "--scenario", scenario, "--mode", mode,
-             "--repeat", str(repeat), "--sink", args.sink],
+             "--repeat", str(repeat), "--sink", args.sink,
+             "--out", str(Path(args.out_root) / f"{scenario}_{mode}_r{repeat}")],
             capture_output=True, text=True, errors="replace")
         lines = result.stdout.strip().splitlines()
         if result.returncode:

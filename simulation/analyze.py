@@ -135,10 +135,11 @@ def main():
     parser.add_argument("--repeats", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--scenarios", nargs="+", default=list(config["scenarios"]))
     parser.add_argument("--out", default=str(BASE_DIR / "results"), help="sonuc klasoru")
+    parser.add_argument("--root", default=str(BASE_DIR / "output"), help="kosu ciktilarinin klasoru")
     parser.add_argument("--no-chart", action="store_true")
     args = parser.parse_args()
 
-    rows = collect(args.scenarios, args.repeats, BASE_DIR / "output")
+    rows = collect(args.scenarios, args.repeats, Path(args.root))
     summary = summarize(rows, args.scenarios)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
