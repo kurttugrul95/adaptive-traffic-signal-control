@@ -1,4 +1,5 @@
-"""Spark isi: (1) ham olcumleri ClickHouse'a yazar, (2) pencere gostergelerini hesaplayip Kafka ve ClickHouse'a yazar.
+"""Spark isi: (1) ham olcumleri ClickHouse'a yazar, (2) pencere gostergelerini hesaplayip
+Kafka ve ClickHouse'a yazar, (3) karar mesajlarini ClickHouse'a yazar.
 
 Hesap tanimlari: contracts/messages.md, Mesaj 2.
 Topic adi, Kafka adresi ve pencere uzunlugu ortam degiskenlerinden gelir
@@ -22,6 +23,7 @@ from pyspark.sql.types import (
 bootstrap = os.environ["KAFKA_BOOTSTRAP_INTERNAL"]
 topic = os.environ["TOPIC_MEASUREMENTS"]
 out_topic = os.environ["TOPIC_INDICATORS"]
+decisions_topic = os.environ["TOPIC_DECISIONS"]
 window_s = int(os.environ["WINDOW_SECONDS"])
 watermark_s = int(os.environ["WATERMARK_SECONDS"])
 
@@ -47,6 +49,23 @@ measurement_schema = StructType([
     StructField("occupancy", DoubleType()),
     StructField("current_plan_id", StringType()),
     StructField("event_ts_ms", LongType()),
+])
+
+# Mesaj 3'un alanlari (contracts/messages.md bolum 6)
+decision_schema = StructType([
+    StructField("schema_version", IntegerType()),
+    StructField("run_id", StringType()),
+    StructField("scenario", StringType()),
+    StructField("control_mode", StringType()),
+    StructField("intersection_id", StringType()),
+    StructField("sim_time_s", DoubleType()),
+    StructField("decision", StringType()),
+    StructField("from_plan_id", StringType()),
+    StructField("to_plan_id", StringType()),
+    StructField("density_level", StringType()),
+    StructField("reason", StringType()),
+    StructField("source_max_event_ts_ms", LongType()),
+    StructField("applied_ts_ms", LongType()),
 ])
 
 spark = SparkSession.builder.appName("indicators_job").getOrCreate()
@@ -162,6 +181,32 @@ raw_query = (
 indicators_query = (
     indicators.writeStream.foreachBatch(write_batch)
     .option("checkpointLocation", "/tmp/checkpoints/indicators")
+    .outputMode("append")
+    .start()
+)
+
+def write_decisions(batch_df, batch_id):
+    """Karar mesajlarini (Mesaj 3) ClickHouse decisions tablosuna yazar.
+    applied_ts_ms bos (null) ise alan hic gonderilmez, tabloda NULL kalir."""
+    insert_clickhouse("decisions", batch_df.toJSON().collect())
+
+
+# Kol 3: kararlar -> ClickHouse decisions
+decisions_raw = (
+    spark.readStream.format("kafka")
+    .option("kafka.bootstrap.servers", bootstrap)
+    .option("subscribe", decisions_topic)
+    .option("startingOffsets", "earliest")
+    .load()
+)
+decisions = (
+    decisions_raw.select(F.from_json(F.col("value").cast("string"), decision_schema).alias("j"))
+    .select("j.*")
+    .where(F.col("run_id").isNotNull())
+)
+decisions_query = (
+    decisions.writeStream.foreachBatch(write_decisions)
+    .option("checkpointLocation", "/tmp/checkpoints/decisions")
     .outputMode("append")
     .start()
 )
