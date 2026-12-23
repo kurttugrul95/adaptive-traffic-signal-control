@@ -1,9 +1,11 @@
-# Veri platformu: su an yalniz Kafka (Adim 1). ClickHouse, Spark, Grafana sonra eklenir.
+# Veri platformu: su an Kafka ve ClickHouse. Spark ve Grafana sonra eklenir.
 #
+# Once: cp .env.example .env  (ve CHANGE_ME parolalarini degistir)
 # Calistirma (data-platform/ klasorunde):
-#   docker compose --env-file config/platform.env up -d
+#   docker compose --env-file .env --env-file config/platform.env up -d
 #
 # Topic adlari, portlar ve bellek sinirlari config/platform.env dosyasindan gelir.
+# Parolalar Git'e girmeyen .env dosyasindan gelir.
 
 services:
   kafka:
@@ -37,6 +39,32 @@ services:
       retries: 12
       start_period: 20s
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: ${CLICKHOUSE_SERVICE}
+    mem_limit: ${CLICKHOUSE_MEM_LIMIT}
+    ports:
+      - "${CLICKHOUSE_HTTP_PORT}:8123"
+      - "${CLICKHOUSE_NATIVE_PORT}:9000"
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      # Parola config/platform.env'de degil, Git'e girmeyen .env dosyasindadir.
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?data-platform/.env dosyasinda CLICKHOUSE_PASSWORD tanimli olmali}
+    volumes:
+      # Container silinse bile kayitlar kalir.
+      - clickhouse_data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
   # Topic'leri olusturur ve biter (bir kerelik is).
   kafka-init:
     image: apache/kafka:3.9.0
@@ -59,3 +87,6 @@ services:
         done
         echo "Topic listesi:"
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server $$BOOTSTRAP --list
+
+volumes:
+  clickhouse_data:
