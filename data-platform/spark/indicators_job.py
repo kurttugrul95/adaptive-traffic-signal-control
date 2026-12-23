@@ -1,4 +1,4 @@
-"""Spark isi. Adim 4: olcumlerden pencere gostergelerini hesaplayip Kafka ve ClickHouse'a yazar.
+"""Spark isi: (1) ham olcumleri ClickHouse'a yazar, (2) pencere gostergelerini hesaplayip Kafka ve ClickHouse'a yazar.
 
 Hesap tanimlari: contracts/messages.md, Mesaj 2.
 Topic adi, Kafka adresi ve pencere uzunlugu ortam degiskenlerinden gelir
@@ -61,11 +61,12 @@ raw = (
 )
 
 # Kafka value ikili gelir: yaziya cevirip JSON'u alanlara ayiriyoruz.
-m = (
+parsed = (
     raw.select(F.from_json(F.col("value").cast("string"), measurement_schema).alias("j"))
     .select("j.*")
     .where(F.col("run_id").isNotNull())
 )
+m = parsed
 
 # Pencereler simulasyon saatine (sim_time_s) gore acilir, gercek saate gore degil.
 # sim_time_s saniye olarak zaman damgasina cevrilir; yalniz pencere sinirlari icin kullanilir.
@@ -144,11 +145,25 @@ def write_batch(batch_df, batch_id):
         batch_df.unpersist()
 
 
-# "append": pencere kapaninca kesin sonucu bir kez yazar (ayni pencere tekrarlanmaz).
-query = (
+def write_measurements(batch_df, batch_id):
+    """Ham olcumleri (Mesaj 1) ClickHouse measurements tablosuna oldugu gibi yazar."""
+    insert_clickhouse("measurements", batch_df.toJSON().collect())
+
+
+# Kol 1: ham olcumler -> ClickHouse measurements
+raw_query = (
+    parsed.writeStream.foreachBatch(write_measurements)
+    .option("checkpointLocation", "/tmp/checkpoints/measurements")
+    .outputMode("append")
+    .start()
+)
+
+# Kol 2: "append": pencere kapaninca kesin sonucu bir kez yazar (ayni pencere tekrarlanmaz).
+indicators_query = (
     indicators.writeStream.foreachBatch(write_batch)
     .option("checkpointLocation", "/tmp/checkpoints/indicators")
     .outputMode("append")
     .start()
 )
-query.awaitTermination()
+
+spark.streams.awaitAnyTermination()
