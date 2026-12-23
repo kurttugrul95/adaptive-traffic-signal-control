@@ -205,5 +205,47 @@ Sonuclari yorumlarken:
 
 - `yogun_2`'deki farklar standart sapmaya yakin buyuklukte; 3 tekrar kesin bir istatistiksel sonuc vermez.
 - `yogun_2`'de isinlanma sayisi artti (3,3 -> 5,0).
-- Bu kosular Kafka ve Spark **olmadan** alindi. Uctan uca gecikme ve islenen kayit/saniye henuz olculmedi,
-  Kafka modu henuz denenmedi.
+- `results/` kosulari Kafka ve Spark **olmadan** (yerel gosterge hesabi) alinmistir.
+
+### Gercek platformla alinan sonuclar (`results_kafka/`)
+
+Ayni 18 kosu (3 senaryo x sabit/adaptif x 3 tekrar), bu kez olcumler Kafka -> Spark -> ClickHouse hattindan
+gecirilerek ve adaptif kararlar Spark'in urettigi gostergelerle verilerek alindi. Komutlar:
+
+```
+simulation/.venv/Scripts/python simulation/analyze.py --root simulation/output/kafka --out simulation/results_kafka
+CLICKHOUSE_PASSWORD=... simulation/.venv/Scripts/python simulation/pipeline_metrics.py --out simulation/results_kafka
+```
+
+Sabit ve adaptif karsilastirmasi (3 tekrar ortalamasi; adaptif - sabit):
+
+| Senaryo | Bekleme suresi | Seyahat suresi | Ort. hiz | Tamamlanan yolculuk | Isinlanma |
+|---|---|---|---|---|---|
+| `normal` | -0,1% | 0,0% | +0,1% | 0,0% | 3,0 -> 3,0 |
+| `yogun_1` | -10,6% (235,7 -> 210,7 sn) | -6,6% | +12,0% | +7,3% | 26,0 -> 19,7 |
+| `yogun_2` | -2,6% (186,0 -> 181,1 sn) | -2,6% | +3,4% | +2,5% | 3,3 -> 5,3 |
+
+Yerel hesapla bulunan degerlerle ayni yonde ve benzer buyuklukte (`yogun_1` bekleme -10,8% -> -10,6%).
+`yogun_2` farki yine standart sapma icinde; kesin bir iyilesme olarak yorumlanmamalidir.
+
+Boru hatti olcumleri (`results_kafka/pipeline.csv`, 18 kosu, her kosuda 17280 olcum = 48 serit x 360 ornek):
+
+| Olcum | Deger |
+|---|---|
+| Spark gecikmesi (pencerenin son olcumunun uretilmesinden gostergenin yazilmasina) | ortalama 20,5 sn, p95 yaklasik 22-23 sn |
+| Uctan uca gecikme (son olcum -> TraCI'de uygulanan plan degisikligi; 15 anahtarlama) | ortalama 35,8 sn, en fazla 41,4 sn |
+| Islenen kayit/saniye, adaptif (simulasyon Spark'i bekler) | yaklasik 28 kayit/sn |
+| Islenen kayit/saniye, sabit (simulasyon beklemez, Spark geriden gelir) | yaklasik 210-255 kayit/sn girdi; Spark gecikmesi 45-55 sn'ye cikar |
+| Dogruluk (Spark gostergesi ile yerel hesap) | en buyuk fark 0,0005 |
+
+Bu sayilarin anlami ve sinirlari:
+
+- Gecikme, simulasyon saati ile gercek zaman arasindaki iliskiye baglidir: olcumler hizlandirilmis simulasyonda
+  uretilir, kosucu her pencere sinirinda Spark'i bekler. Spark'in 30 sn'lik pencere + 10 sn watermark ile
+  gostergeyi yazmasi gercek zamanda yaklasik 20 sn surmektedir; bu, platformun (local[2], 2 GB) kapasitesidir.
+- Adaptif kosular bu yuzden yaklasik 11 dakika surer (simulasyon 1800 sn); `indicator_wait_s` bu
+  bekleme icindir. Her adaptif kosuda 173-174 karar kaydi vardir (177 gosterge, son pencereler karar uretmez).
+- Anahtarlama sayisi dusuktur (kosu basina 0-4); esikler yalnizca 101-103 tohumlariyla ayarlanmistir, deney
+  tohumlari 1-3'tur.
+- Tum kosular tek makinede, tek Spark kapsayicisiyla alinmistir; kosular arasinda Kafka ve Spark
+  sifirlanmistir (yukaridaki aciklamaya bakin). Bu, `data-platform/` kodunda degisiklik gerektirmeden yapilmistir.
