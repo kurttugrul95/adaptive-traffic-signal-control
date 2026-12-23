@@ -65,6 +65,32 @@ services:
       retries: 12
       start_period: 15s
 
+  # Spark: tek container, kumesiz (local[2]). Kafka'dan olcumleri okur.
+  # Ilk calistirmada Kafka baglanti paketini internetten indirir.
+  spark:
+    image: apache/spark:3.5.3-python3
+    container_name: ${SPARK_SERVICE}
+    mem_limit: ${SPARK_MEM_LIMIT}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_INTERNAL: ${KAFKA_SERVICE}:19092
+      TOPIC_MEASUREMENTS: ${TOPIC_MEASUREMENTS}
+    volumes:
+      - ./spark:/app:ro
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --driver-memory
+      - ${SPARK_DRIVER_MEMORY}
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3
+      - --conf
+      - spark.jars.ivy=/tmp/ivy
+      - /app/indicators_job.py
+
   # ClickHouse tablolarini olusturur ve biter (bir kerelik is).
   # clickhouse/init.sql tekrar calisirsa mevcut veriye dokunmaz (IF NOT EXISTS).
   clickhouse-init:
