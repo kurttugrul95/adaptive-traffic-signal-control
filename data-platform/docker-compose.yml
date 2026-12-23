@@ -77,7 +77,9 @@ services:
     environment:
       KAFKA_BOOTSTRAP_INTERNAL: ${KAFKA_SERVICE}:19092
       TOPIC_MEASUREMENTS: ${TOPIC_MEASUREMENTS}
+      TOPIC_INDICATORS: ${TOPIC_INDICATORS}
       WINDOW_SECONDS: ${WINDOW_SECONDS}
+      WATERMARK_SECONDS: ${WATERMARK_SECONDS}
     volumes:
       - ./spark:/app:ro
     command:

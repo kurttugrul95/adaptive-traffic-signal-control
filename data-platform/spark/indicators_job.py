@@ -1,8 +1,8 @@
-"""Spark isi. Adim 2: olcumlerden pencere gostergelerini hesaplayip ekrana yazar.
+"""Spark isi. Adim 3: olcumlerden pencere gostergelerini hesaplayip Kafka'ya yazar.
 
 Hesap tanimlari: contracts/messages.md, Mesaj 2.
 Topic adi, Kafka adresi ve pencere uzunlugu ortam degiskenlerinden gelir
-(config/platform.env). Sonraki adimlarda sonuc Kafka ve ClickHouse'a yazilacak.
+(config/platform.env). Sonraki adimda sonuc ClickHouse'a da yazilacak.
 """
 import os
 
@@ -19,7 +19,9 @@ from pyspark.sql.types import (
 
 bootstrap = os.environ["KAFKA_BOOTSTRAP_INTERNAL"]
 topic = os.environ["TOPIC_MEASUREMENTS"]
+out_topic = os.environ["TOPIC_INDICATORS"]
 window_s = int(os.environ["WINDOW_SECONDS"])
+watermark_s = int(os.environ["WATERMARK_SECONDS"])
 
 # Mesaj 1'in alanlari (contracts/messages.md bolum 4)
 measurement_schema = StructType([
@@ -59,7 +61,8 @@ m = (
 
 # Pencereler simulasyon saatine (sim_time_s) gore acilir, gercek saate gore degil.
 # sim_time_s saniye olarak zaman damgasina cevrilir; yalniz pencere sinirlari icin kullanilir.
-m = m.withColumn("sim_ts", F.col("sim_time_s").cast("timestamp"))
+# Pencere, simulasyon saati watermark_s saniye ilerleyince kapanir ve bir kez yazilir.
+m = m.withColumn("sim_ts", F.col("sim_time_s").cast("timestamp")).withWatermark("sim_ts", f"{watermark_s} seconds")
 
 keys = ["run_id", "scenario", "control_mode", "intersection_id"]
 
@@ -93,12 +96,22 @@ indicators = agg.select(
     F.expr("unix_millis(current_timestamp())").alias("produced_ts_ms"),
 )
 
-# "update": pencere her yeni olcumle guncellenir, degisen satirlar yazilir.
-# Adim 3'te pencerenin kapanisini (kesin sonuc) ayrica ele alacagiz.
+# "append": pencere kapaninca kesin sonucu bir kez yazar (ayni pencere tekrarlanmaz).
+# Key = intersection_id (contracts/messages.md bolum 1). Bos (null) alanlar da acikca yazilir.
+out = indicators.select(
+    F.col("intersection_id").alias("key"),
+    F.to_json(
+        F.struct(*[F.col(c) for c in indicators.columns]),
+        {"ignoreNullFields": "false"},
+    ).alias("value"),
+)
+
 query = (
-    indicators.writeStream.format("console")
-    .option("truncate", "false")
-    .outputMode("update")
+    out.writeStream.format("kafka")
+    .option("kafka.bootstrap.servers", bootstrap)
+    .option("topic", out_topic)
+    .option("checkpointLocation", "/tmp/checkpoints/indicators")
+    .outputMode("append")
     .start()
 )
 query.awaitTermination()
