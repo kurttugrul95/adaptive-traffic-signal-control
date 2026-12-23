@@ -1,14 +1,43 @@
-"""Spark isi. Adim 1: Kafka'daki olcum mesajlarini okuyup ekrana yazar.
+"""Spark isi. Adim 2: olcumlerden pencere gostergelerini hesaplayip ekrana yazar.
 
-Sonraki adimlarda pencere hesabi ve yazma eklenecek.
-Topic adi ve Kafka adresi ortam degiskenlerinden gelir (config/platform.env).
+Hesap tanimlari: contracts/messages.md, Mesaj 2.
+Topic adi, Kafka adresi ve pencere uzunlugu ortam degiskenlerinden gelir
+(config/platform.env). Sonraki adimlarda sonuc Kafka ve ClickHouse'a yazilacak.
 """
 import os
 
 from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql.types import (
+    DoubleType,
+    IntegerType,
+    LongType,
+    StringType,
+    StructField,
+    StructType,
+)
 
 bootstrap = os.environ["KAFKA_BOOTSTRAP_INTERNAL"]
 topic = os.environ["TOPIC_MEASUREMENTS"]
+window_s = int(os.environ["WINDOW_SECONDS"])
+
+# Mesaj 1'in alanlari (contracts/messages.md bolum 4)
+measurement_schema = StructType([
+    StructField("schema_version", IntegerType()),
+    StructField("run_id", StringType()),
+    StructField("scenario", StringType()),
+    StructField("control_mode", StringType()),
+    StructField("intersection_id", StringType()),
+    StructField("lane_id", StringType()),
+    StructField("sim_time_s", DoubleType()),
+    StructField("vehicle_count", IntegerType()),
+    StructField("queue_length", IntegerType()),
+    StructField("waiting_time_s", DoubleType()),
+    StructField("mean_speed_mps", DoubleType()),
+    StructField("occupancy", DoubleType()),
+    StructField("current_plan_id", StringType()),
+    StructField("event_ts_ms", LongType()),
+])
 
 spark = SparkSession.builder.appName("indicators_job").getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
@@ -21,13 +50,55 @@ raw = (
     .load()
 )
 
-# Kafka key ve value ikili (binary) gelir; yazi (string) yapiyoruz.
-messages = raw.selectExpr("CAST(key AS STRING) AS key", "CAST(value AS STRING) AS value")
+# Kafka value ikili gelir: yaziya cevirip JSON'u alanlara ayiriyoruz.
+m = (
+    raw.select(F.from_json(F.col("value").cast("string"), measurement_schema).alias("j"))
+    .select("j.*")
+    .where(F.col("run_id").isNotNull())
+)
 
+# Pencereler simulasyon saatine (sim_time_s) gore acilir, gercek saate gore degil.
+# sim_time_s saniye olarak zaman damgasina cevrilir; yalniz pencere sinirlari icin kullanilir.
+m = m.withColumn("sim_ts", F.col("sim_time_s").cast("timestamp"))
+
+keys = ["run_id", "scenario", "control_mode", "intersection_id"]
+
+agg = (
+    m.groupBy(*keys, F.window("sim_ts", f"{window_s} seconds").alias("w"))
+    .agg(
+        # "Olcum aninda tum seritlerin toplami, sonra pencere ortalamasi" =
+        # (tum satirlarin toplami) / (pencerede kac farkli olcum ani var).
+        F.approx_count_distinct("sim_time_s", 0.01).alias("n_instants"),
+        F.sum("queue_length").alias("sum_queue"),
+        F.sum("waiting_time_s").alias("sum_wait"),
+        F.sum("vehicle_count").alias("sum_vehicles"),
+        F.sum(F.col("mean_speed_mps") * F.col("vehicle_count")).alias("sum_speed_x_vehicles"),
+        F.avg("occupancy").alias("avg_occupancy"),
+        F.max("event_ts_ms").alias("max_event_ts_ms"),
+    )
+)
+
+indicators = agg.select(
+    F.lit(1).alias("schema_version"),
+    *keys,
+    F.col("w.start").cast("double").alias("window_start_sim_s"),
+    F.col("w.end").cast("double").alias("window_end_sim_s"),
+    (F.col("sum_queue") / F.col("n_instants")).alias("avg_queue_length"),
+    (F.col("sum_wait") / F.col("n_instants")).alias("avg_waiting_time_s"),
+    # Hiz, arac sayisiyla agirliklandirilir; arac yoksa hiz tanimsiz (null).
+    F.when(F.col("sum_vehicles") > 0, F.col("sum_speed_x_vehicles") / F.col("sum_vehicles")).alias("avg_speed_mps"),
+    "avg_occupancy",
+    (F.col("sum_vehicles") / F.col("n_instants")).alias("vehicle_count"),
+    "max_event_ts_ms",
+    F.expr("unix_millis(current_timestamp())").alias("produced_ts_ms"),
+)
+
+# "update": pencere her yeni olcumle guncellenir, degisen satirlar yazilir.
+# Adim 3'te pencerenin kapanisini (kesin sonuc) ayrica ele alacagiz.
 query = (
-    messages.writeStream.format("console")
+    indicators.writeStream.format("console")
     .option("truncate", "false")
-    .outputMode("append")
+    .outputMode("update")
     .start()
 )
 query.awaitTermination()
