@@ -65,6 +65,32 @@ services:
       retries: 12
       start_period: 15s
 
+  # ClickHouse tablolarini olusturur ve biter (bir kerelik is).
+  # clickhouse/init.sql tekrar calisirsa mevcut veriye dokunmaz (IF NOT EXISTS).
+  clickhouse-init:
+    image: clickhouse/clickhouse-server:24.8
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      CH_HOST: ${CLICKHOUSE_SERVICE}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - ./clickhouse/init.sql:/init.sql:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        clickhouse-client --host "$$CH_HOST" --user "$$CLICKHOUSE_USER" \
+          --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" \
+          --multiquery < /init.sql
+        echo "Tablolar:"
+        clickhouse-client --host "$$CH_HOST" --user "$$CLICKHOUSE_USER" \
+          --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" \
+          -q "SHOW TABLES"
+
   # Topic'leri olusturur ve biter (bir kerelik is).
   kafka-init:
     image: apache/kafka:3.9.0
