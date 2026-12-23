@@ -1,4 +1,4 @@
-# Veri platformu: su an Kafka ve ClickHouse. Spark ve Grafana sonra eklenir.
+# Veri platformu: Kafka, ClickHouse, Spark ve Grafana.
 #
 # Once: cp .env.example .env  (ve CHANGE_ME parolalarini degistir)
 # Calistirma (data-platform/ klasorunde):
@@ -103,6 +103,32 @@ services:
       - spark.jars.ivy=/tmp/ivy
       - /app/indicators_job.py
 
+  # Grafana: panolar. ClickHouse baglantisi grafana/provisioning/ ile otomatik tanimlanir.
+  # Ilk calistirmada ClickHouse eklentisini internetten indirir.
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: ${GRAFANA_SERVICE}
+    mem_limit: ${GRAFANA_MEM_LIMIT}
+    ports:
+      - "${GRAFANA_PORT}:3000"
+    depends_on:
+      clickhouse-init:
+        condition: service_completed_successfully
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?data-platform/.env dosyasinda GRAFANA_ADMIN_PASSWORD tanimli olmali}
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # provisioning/datasources/clickhouse.yml bunlari okur
+      CH_HOST: ${CLICKHOUSE_SERVICE}
+      CH_PORT: 9000
+      CH_DB: ${CLICKHOUSE_DB}
+      CH_USER: ${CLICKHOUSE_USER}
+      CH_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+
   # ClickHouse tablolarini olusturur ve biter (bir kerelik is).
   # clickhouse/init.sql tekrar calisirsa mevcut veriye dokunmaz (IF NOT EXISTS).
   clickhouse-init:
@@ -154,3 +180,4 @@ services:
 
 volumes:
   clickhouse_data:
+  grafana_data:

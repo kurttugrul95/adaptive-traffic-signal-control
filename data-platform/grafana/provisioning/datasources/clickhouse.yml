@@ -1,0 +1,18 @@
+# Grafana'nin ClickHouse'a baglanti tanimi (acilista otomatik yuklenir).
+# ${...} degerleri docker-compose.yml'deki ortam degiskenlerinden gelir; parola dosyada yazmaz.
+apiVersion: 1
+
+datasources:
+  - name: ClickHouse
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    isDefault: true
+    jsonData:
+      host: ${CH_HOST}
+      port: ${CH_PORT}
+      protocol: native
+      secure: false
+      username: ${CH_USER}
+      defaultDatabase: ${CH_DB}
+    secureJsonData:
+      password: ${CH_PASSWORD}
