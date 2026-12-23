@@ -1,10 +1,12 @@
-"""Spark isi. Adim 3: olcumlerden pencere gostergelerini hesaplayip Kafka'ya yazar.
+"""Spark isi. Adim 4: olcumlerden pencere gostergelerini hesaplayip Kafka ve ClickHouse'a yazar.
 
 Hesap tanimlari: contracts/messages.md, Mesaj 2.
 Topic adi, Kafka adresi ve pencere uzunlugu ortam degiskenlerinden gelir
-(config/platform.env). Sonraki adimda sonuc ClickHouse'a da yazilacak.
+(config/platform.env). ClickHouse parolasi data-platform/.env dosyasindan gelir.
 """
 import os
+import urllib.parse
+import urllib.request
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
@@ -22,6 +24,12 @@ topic = os.environ["TOPIC_MEASUREMENTS"]
 out_topic = os.environ["TOPIC_INDICATORS"]
 window_s = int(os.environ["WINDOW_SECONDS"])
 watermark_s = int(os.environ["WATERMARK_SECONDS"])
+
+ch_host = os.environ["CLICKHOUSE_HOST"]
+ch_port = os.environ["CLICKHOUSE_HTTP_PORT_INTERNAL"]
+ch_db = os.environ["CLICKHOUSE_DB"]
+ch_user = os.environ["CLICKHOUSE_USER"]
+ch_password = os.environ["CLICKHOUSE_PASSWORD"]
 
 # Mesaj 1'in alanlari (contracts/messages.md bolum 4)
 measurement_schema = StructType([
@@ -96,20 +104,49 @@ indicators = agg.select(
     F.expr("unix_millis(current_timestamp())").alias("produced_ts_ms"),
 )
 
-# "append": pencere kapaninca kesin sonucu bir kez yazar (ayni pencere tekrarlanmaz).
-# Key = intersection_id (contracts/messages.md bolum 1). Bos (null) alanlar da acikca yazilir.
-out = indicators.select(
-    F.col("intersection_id").alias("key"),
-    F.to_json(
-        F.struct(*[F.col(c) for c in indicators.columns]),
-        {"ignoreNullFields": "false"},
-    ).alias("value"),
-)
+def insert_clickhouse(table, json_lines):
+    """Satirlari ClickHouse'un HTTP arayuzuyle ekler. Hata olursa istisna firlatir (is durur)."""
+    if not json_lines:
+        return
+    query = urllib.parse.quote(f"INSERT INTO {table} FORMAT JSONEachRow")
+    url = f"http://{ch_host}:{ch_port}/?database={ch_db}&query={query}"
+    req = urllib.request.Request(
+        url,
+        data="\n".join(json_lines).encode("utf-8"),
+        headers={"X-ClickHouse-User": ch_user, "X-ClickHouse-Key": ch_password},
+    )
+    urllib.request.urlopen(req, timeout=30).read()
 
+
+def write_batch(batch_df, batch_id):
+    """Kapanan pencereleri hem Kafka'ya hem ClickHouse'a yazar (ayni sonuc, ayni produced_ts_ms)."""
+    batch_df.persist()
+    try:
+        if batch_df.isEmpty():
+            return
+        # Kafka: key = intersection_id (contracts/messages.md bolum 1). Bos alanlar acikca yazilir.
+        (
+            batch_df.select(
+                F.col("intersection_id").alias("key"),
+                F.to_json(
+                    F.struct(*[F.col(c) for c in batch_df.columns]),
+                    {"ignoreNullFields": "false"},
+                ).alias("value"),
+            )
+            .write.format("kafka")
+            .option("kafka.bootstrap.servers", bootstrap)
+            .option("topic", out_topic)
+            .save()
+        )
+        # ClickHouse: indicators tablosu
+        insert_clickhouse("indicators", batch_df.toJSON().collect())
+    finally:
+        batch_df.unpersist()
+
+
+# "append": pencere kapaninca kesin sonucu bir kez yazar (ayni pencere tekrarlanmaz).
 query = (
-    out.writeStream.format("kafka")
-    .option("kafka.bootstrap.servers", bootstrap)
-    .option("topic", out_topic)
+    indicators.writeStream.foreachBatch(write_batch)
     .option("checkpointLocation", "/tmp/checkpoints/indicators")
     .outputMode("append")
     .start()

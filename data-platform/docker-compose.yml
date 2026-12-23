@@ -74,7 +74,15 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+      clickhouse-init:
+        condition: service_completed_successfully
     environment:
+      CLICKHOUSE_HOST: ${CLICKHOUSE_SERVICE}
+      # Container icinden ClickHouse HTTP portu (ana bilgisayara acilan port degil).
+      CLICKHOUSE_HTTP_PORT_INTERNAL: 8123
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       KAFKA_BOOTSTRAP_INTERNAL: ${KAFKA_SERVICE}:19092
       TOPIC_MEASUREMENTS: ${TOPIC_MEASUREMENTS}
       TOPIC_INDICATORS: ${TOPIC_INDICATORS}
