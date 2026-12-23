@@ -18,6 +18,21 @@ class FileSink:
         self._handle.close()
 
 
+class MultiSink:
+    """Ayni mesaji birden fazla yere yazar (Kafka + yerel kopya)."""
+
+    def __init__(self, *sinks):
+        self._sinks = sinks
+
+    def send(self, key, message):
+        for sink in self._sinks:
+            sink.send(key, message)
+
+    def close(self):
+        for sink in self._sinks:
+            sink.close()
+
+
 class KafkaSink:
     def __init__(self, config, topic_key="topic_measurements"):
         from kafka import KafkaProducer

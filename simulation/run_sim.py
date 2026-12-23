@@ -11,8 +11,8 @@ import sumolib
 import traci
 
 from decision_service import DecisionService
-from indicators import KafkaIndicators, LocalWindows
-from sinks import FileSink, KafkaSink
+from indicators import IndicatorFeed, KafkaIndicators, LocalWindows
+from sinks import FileSink, KafkaSink, MultiSink
 from sumo_env import BASE_DIR, load_config, sumo_binary
 
 SCHEMA_VERSION = 1
@@ -95,7 +95,8 @@ def main():
     lengths = {lane_id: net.getLane(lane_id).getLength()
                for lanes in groups.values() for group in lanes.values() for lane_id in group}
 
-    sink = KafkaSink(config) if args.sink == "kafka" else FileSink(out_dir / "measurements.jsonl")
+    local_copy = FileSink(out_dir / "measurements.jsonl")  # Kafka modunda da analiz icin yerel kopya
+    sink = MultiSink(KafkaSink(config), local_copy) if args.sink == "kafka" else local_copy
     traci.start([
         sumo_binary("sumo-gui" if args.gui else "sumo"),
         "-n", net_path,
@@ -118,10 +119,13 @@ def main():
         publisher = KafkaSink(config, "topic_decisions") if args.sink == "kafka" else None
         service = DecisionService(config, out_dir / "decisions.jsonl", publisher)
         if args.sink == "kafka":
-            source = KafkaIndicators(config, run_id)  # gostergeleri Spark uretir
+            # gostergeleri Spark uretir
+            source = IndicatorFeed(KafkaIndicators(config, run_id), config["intersections"],
+                                   config["control"]["window_s"], config["control"]["indicator_wait_s"])
         else:
             windows = LocalWindows(config["control"]["window_s"])
 
+    latency = LatencyLog(out_dir / "latency.csv", enabled=source is not None)
     sent = 0
     try:
         next_sample = sim["sample_interval_s"]
@@ -156,31 +160,44 @@ def main():
                 for indicator in windows.add(now, batch):
                     service.handle(indicator)
             elif source:
-                for indicator in wait_indicators(source, now, config):
+                for indicator in source.collect(now):
                     service.handle(indicator)
+                    latency.append(indicator, source.received_ts_ms, int(time.time() * 1000))
     finally:
         traci.close()
         sink.close()
         if source:
-            source.close()
+            source._source.close()
         if service:
             service.close()
+        latency.close()
     switches = f", {service.switches} plan degisikligi" if service else ""
     print(f"{run_id}: {sent} olcum mesaji{switches}, ciktilar {out_dir}")
 
 
-def wait_indicators(source, now, config):
-    """Gelen gostergeleri okur. Pencere sinirinda, Spark yetissin diye sinirli sure bekler."""
-    found = source.poll()
-    window = config["control"]["window_s"]
-    if now % window or now <= window:
-        return found
-    # Spark bir pencereyi ancak sonraki verileri gorunce kapatir: bir onceki pencere beklenir
-    deadline = time.time() + config["control"]["indicator_wait_s"]
-    expected = now - window
-    while time.time() < deadline and not any(m["window_end_sim_s"] >= expected for m in found):
-        found += source.poll(timeout_ms=200)
-    return found
+class LatencyLog:
+    """Kafka modunda her gosterge icin zincirin parcalarini kaydeder (contracts/messages.md bolum 7).
+
+    spark_ms = produced_ts_ms - max_event_ts_ms, decision_ms = karar zamani - produced_ts_ms.
+    received_ts_ms: gostergenin bu surece ilk ulastigi zaman (Kafka dahil).
+    """
+
+    def __init__(self, path, enabled):
+        self._handle = open(path, "w", encoding="utf-8", newline="\n") if enabled else None
+        if self._handle:
+            self._handle.write("run_id,intersection_id,window_end_sim_s,max_event_ts_ms,produced_ts_ms,"
+                               "received_ts_ms,decided_ts_ms\n")
+
+    def append(self, indicator, received, decided_ts_ms):
+        if self._handle:
+            key = (indicator["intersection_id"], indicator["window_end_sim_s"])
+            self._handle.write(",".join(str(v) for v in (
+                indicator["run_id"], indicator["intersection_id"], indicator["window_end_sim_s"],
+                indicator["max_event_ts_ms"], indicator["produced_ts_ms"], received[key], decided_ts_ms)) + "\n")
+
+    def close(self):
+        if self._handle:
+            self._handle.close()
 
 
 if __name__ == "__main__":

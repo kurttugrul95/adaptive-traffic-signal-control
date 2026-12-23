@@ -52,13 +52,19 @@ class LocalWindows:
 
 class KafkaIndicators:
     def __init__(self, config, run_id):
-        from kafka import KafkaConsumer
+        from kafka import KafkaConsumer, TopicPartition
 
         servers = os.environ.get("KAFKA_BOOTSTRAP", config["kafka"]["bootstrap_servers"])
+        topic = config["kafka"]["topic_indicators"]
         self._run_id = run_id
-        self._consumer = KafkaConsumer(config["kafka"]["topic_indicators"], bootstrap_servers=servers,
-                                       group_id=None, auto_offset_reset="latest")
-        self._consumer.poll(timeout_ms=1000)  # bolum atamasi olsun, ilk mesajlar kacmasin
+        # group_id=None ile subscribe() bolum atamaz; bolumleri elle atayip sona gidiyoruz.
+        self._consumer = KafkaConsumer(bootstrap_servers=servers, group_id=None)
+        partitions = self._consumer.partitions_for_topic(topic)
+        if not partitions:
+            raise SystemExit(f"Kafka topic bulunamadi: {topic}")
+        assigned = [TopicPartition(topic, p) for p in sorted(partitions)]
+        self._consumer.assign(assigned)
+        self._consumer.seek_to_end(*assigned)
 
     def poll(self, timeout_ms=0):
         found = []
@@ -71,3 +77,46 @@ class KafkaIndicators:
 
     def close(self):
         self._consumer.close()
+
+
+class IndicatorFeed:
+    """Kafka gostergelerini tamponlar; pencere sinirlarinda eksiksiz gelmesini bekler.
+
+    Spark bir pencereyi ancak simulasyon saati watermark kadar ilerleyince kapatir ve bu gercek zamanda
+    gecikmeyle gelir. Simulasyon cok daha hizli kosar; bu yuzden her pencere sinirinda, bir onceki
+    pencerenin butun kavsak gostergeleri gelene kadar (en fazla wait_s) beklenir. Boylece kararlar
+    gostergelerin varis zamanina degil simulasyon saatine baglidir ve kosular tekrarlanabilir.
+    """
+
+    def __init__(self, source, junctions, window_s, wait_s):
+        self._source = source
+        self._junctions = set(junctions)
+        self._window_s = window_s
+        self._wait_s = wait_s
+        self._buffer = []
+        self.received_ts_ms = {}
+
+    def _read(self, timeout_ms=0):
+        for message in self._source.poll(timeout_ms):
+            key = (message["intersection_id"], message["window_end_sim_s"])
+            if key not in self.received_ts_ms:
+                self.received_ts_ms[key] = int(time.time() * 1000)
+                self._buffer.append(message)
+
+    def _complete(self, window_end):
+        return self._junctions <= {m["intersection_id"] for m in self._buffer
+                                   if m["window_end_sim_s"] == window_end}
+
+    def collect(self, now):
+        """Her olcum aninda cagrilir; yalnizca pencere sinirlarinda gosterge dondurur."""
+        self._read()
+        if now % self._window_s or now <= self._window_s:
+            return []
+        target = now - self._window_s
+        deadline = time.time() + self._wait_s
+        while time.time() < deadline and not self._complete(target):
+            self._read(200)
+        ready = sorted((m for m in self._buffer if m["window_end_sim_s"] <= target),
+                       key=lambda m: (m["window_end_sim_s"], m["intersection_id"]))
+        self._buffer = [m for m in self._buffer if m["window_end_sim_s"] > target]
+        return ready

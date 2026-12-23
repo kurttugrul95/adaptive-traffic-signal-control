@@ -58,5 +58,38 @@ class LocalWindowsTest(unittest.TestCase):
         self.assertEqual(indicator["window_end_sim_s"], 30.0)
 
 
+class FakeSource:
+    """Her poll'da siradaki grubu verir (Spark'in gecikmeli teslimini taklit eder)."""
+
+    def __init__(self, batches):
+        self.batches = list(batches)
+
+    def poll(self, timeout_ms=0):
+        return self.batches.pop(0) if self.batches else []
+
+
+def indicator(junction, window_end):
+    return {"intersection_id": junction, "window_end_sim_s": float(window_end), "run_id": "r"}
+
+
+class IndicatorFeedTest(unittest.TestCase):
+    def test_releases_only_at_boundary_and_waits_for_all_junctions(self):
+        from indicators import IndicatorFeed
+
+        source = FakeSource([[indicator("j1", 30)], [], [], [indicator("j2", 30)], []])
+        feed = IndicatorFeed(source, ["j1", "j2"], 30, wait_s=2)
+        self.assertEqual(feed.collect(35.0), [])       # sinir degil: tamponla
+        released = feed.collect(60.0)                   # sinir: j2 gelene kadar bekler
+        self.assertEqual([(m["intersection_id"], m["window_end_sim_s"]) for m in released],
+                         [("j1", 30.0), ("j2", 30.0)])
+        self.assertEqual(feed.collect(65.0), [])
+
+    def test_gives_up_after_timeout(self):
+        from indicators import IndicatorFeed
+
+        feed = IndicatorFeed(FakeSource([[indicator("j1", 30)]]), ["j1", "j2"], 30, wait_s=0.3)
+        self.assertEqual(len(feed.collect(60.0)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
