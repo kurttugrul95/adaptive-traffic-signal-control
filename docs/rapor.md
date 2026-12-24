@@ -52,7 +52,8 @@ bellek sınırları: Kafka 1 GB, ClickHouse 2 GB, Spark 2 GB, Grafana 0,5 GB, si
 | Apache Spark (PySpark) | 3.5.3 | Pencereli akış işleme |
 | spark-sql-kafka-0-10 | 3.5.3 | Spark–Kafka bağlantısı |
 | ClickHouse | 24.8 | Kayıt ve sorgulama |
-| Grafana ve `grafana-clickhouse-datasource` eklentisi | 11.3.0 | Canlı pano |
+| Grafana | 11.3.0 | Canlı pano |
+| `grafana-clickhouse-datasource` eklentisi | 4.26.0 | Grafana–ClickHouse bağlantısı |
 | Docker, Docker Compose | — | Servislerin paketlenmesi ve başlatılması |
 
 Harita verisi: © OpenStreetMap contributors (ODbL), Overpass API ile indirilmiştir.
@@ -186,6 +187,12 @@ ClickHouse'a yazılmıştır (toplam 311040 kayıt, kayıp yok). Her koşuda 177
   pencere sınırlarındaki beklemelerini birlikte içerir. Değerler bu donanım ve bu düzenek için geçerlidir.
 - **Gösterge yaşı:** Kararlar çoğunlukla bir pencere eski göstergeyle alınmıştır (bölüm 3.5). `indicator_wait_s`
   artırılarak gecikmesiz kontrol denenebilir; bu durumda koşular uzar. Bu deney yapılmamıştır.
+- **Tek genel watermark:** Spark işi bir koşunun simülasyon saatini ilerletince, saati yeniden 0'dan başlayan sonraki
+  koşunun ölçümleri geç veri sayılıp atılır. Bu yüzden koşular arasında Kafka konuları ve Spark sıfırlanır;
+  ClickHouse verisi korunur.
+- **Yeniden başlatmada tekrar:** Spark kapsayıcısı yeniden oluşturulursa ara durumu kaybolur ve konular baştan okunur;
+  aynı koşunun verisi temizlenmeden tekrar işlenirse ClickHouse'ta yinelenen satırlar oluşur.
+- **Tek düğüm:** Kafka tek düğümlüdür (kopya sayısı 1), Spark kümesizdir; hata toleransı hedeflenmemiştir.
 - **Kapsam:** Tek bölge, üç kavşak ve 1800 sn'lik senaryolar. Genelleme için farklı ağlar ve daha çok tekrar gerekir.
 
 ## 6. Sonuç
