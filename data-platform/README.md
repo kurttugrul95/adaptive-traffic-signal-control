@@ -70,8 +70,7 @@ Aşağıdaki komutlar `data-platform/` klasöründe çalıştırılır.
    docker exec clickhouse sh -c 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --database "$CLICKHOUSE_DB" -q "SHOW TABLES"'
    ```
 
-   Beklenen: `traffic.decisions`, `traffic.indicators`, `traffic.measurements` topic'leri
-   (Spark çalıştıktan sonra Kafka'nın iç topic'i `__consumer_offsets` de listelenir) ve
+   Beklenen: `traffic.decisions`, `traffic.indicators`, `traffic.measurements` topic'leri ve
    `decisions`, `indicators`, `measurements` tabloları.
 
 ## Grafana
