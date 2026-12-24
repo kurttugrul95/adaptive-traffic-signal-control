@@ -23,8 +23,14 @@
           "type": "grafana-clickhouse-datasource",
           "uid": "clickhouse"
         },
+        "definition": "SELECT DISTINCT run_id FROM indicators ORDER BY run_id",
         "query": "SELECT DISTINCT run_id FROM indicators ORDER BY run_id",
-        "refresh": 2,
+        "current": {},
+        "options": [],
+        "hide": 0,
+        "regex": "",
+        "skipUrlSync": false,
+        "refresh": 1,
         "sort": 1,
         "includeAll": false,
         "multi": false
@@ -57,7 +63,7 @@
           "editorType": "sql",
           "format": 1,
           "rawSql": "SELECT intersection_id AS Kavsak, argMax(avg_queue_length, window_end_sim_s) AS Kuyruk, argMax(avg_waiting_time_s, window_end_sim_s) AS Bekleme_s, argMax(avg_speed_mps, window_end_sim_s) AS Hiz_mps, argMax(avg_occupancy, window_end_sim_s) AS Doluluk, max(window_end_sim_s) AS Sim_sn FROM indicators WHERE run_id = '${run_id}' GROUP BY intersection_id ORDER BY intersection_id",
-          "queryType": "sql"
+          "queryType": "table"
         }
       ]
     },
@@ -86,7 +92,7 @@
           "editorType": "sql",
           "format": 1,
           "rawSql": "SELECT intersection_id AS Kavsak, argMax(to_plan_id, sim_time_s) AS Plan, argMax(density_level, sim_time_s) AS Yogunluk, max(sim_time_s) AS Sim_sn FROM decisions WHERE run_id = '${run_id}' GROUP BY intersection_id ORDER BY intersection_id",
-          "queryType": "sql"
+          "queryType": "table"
         }
       ]
     },
@@ -173,7 +179,7 @@
           "editorType": "sql",
           "format": 1,
           "rawSql": "SELECT fromUnixTimestamp64Milli(applied_ts_ms) AS Zaman, intersection_id AS Kavsak, from_plan_id AS Eski_plan, to_plan_id AS Yeni_plan, density_level AS Yogunluk, reason AS Neden, end_to_end_latency_ms AS Gecikme_ms FROM decisions WHERE run_id = '${run_id}' AND decision = 'switch' ORDER BY applied_ts_ms DESC",
-          "queryType": "sql"
+          "queryType": "table"
         }
       ]
     },
@@ -202,7 +208,7 @@
           "editorType": "sql",
           "format": 1,
           "rawSql": "SELECT round(avg(end_to_end_latency_ms)) AS Ortalama, round(quantile(0.95)(end_to_end_latency_ms)) AS P95, max(end_to_end_latency_ms) AS En_buyuk, count() AS Karar_sayisi FROM decisions WHERE run_id = '${run_id}' AND decision = 'switch'",
-          "queryType": "sql"
+          "queryType": "table"
         }
       ]
     },
@@ -231,7 +237,7 @@
           "editorType": "sql",
           "format": 1,
           "rawSql": "SELECT count() AS Kayit, round(count() / greatest((max(event_ts_ms) - min(event_ts_ms)) / 1000, 1), 2) AS Kayit_sn FROM measurements WHERE run_id = '${run_id}'",
-          "queryType": "sql"
+          "queryType": "table"
         }
       ]
     }
