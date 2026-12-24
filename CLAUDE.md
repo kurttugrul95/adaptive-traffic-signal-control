@@ -87,5 +87,5 @@ Zaman yetmezse öncelik: dokümanın zorunlu şartları. Ek senaryolar ve süsl�
 
 (Her faz bittiğinde bu bölümü güncelleyin.)
 
-- Faz 1 tamam. Faz 2'de mesaj sözleşmesi ve bu dosya PR aşamasında.
-- Sıradaki iş: Faz 3. A: 3 kavşaklı OSM haritası. B: Docker Compose ve sahte veri üretici.
+- Harita, senaryolar, veri platformu, karar servisi, 18 koşu ve rapor hazır (24 Aralık 2026).
+- Sıradaki iş: PR'ların `main`'e birleştirilmesi, son kontrol ve teslim. Yeni özellik eklenmez.

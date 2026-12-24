@@ -36,7 +36,7 @@ Ayrica B, `traffic.measurements` mesajlarini ham veri olarak ClickHouse'a yazar.
 | `control_mode` | `fixed`, `adaptive` |
 | `decision` | `keep`, `switch` |
 | `density_level` | `low`, `medium`, `high` |
-| `scenario` | `normal`, `yogun_1`, `yogun_2` (A haritadan sonra kesinlestirir, degisirse PR ile guncellenir) |
+| `scenario` | `normal`, `yogun_1`, `yogun_2` (`yogun_1`: yuksek talep, `yogun_2`: ani yigilma) |
 
 `run_id` bicimi: `<scenario>_<control_mode>_r<n>`. Ornek: `normal_adaptive_r1`.
 Ayni deney kosusundaki butun mesajlar ayni `run_id`'yi tasir.
@@ -65,7 +65,7 @@ Her kavsagin her **gelen seridi** icin, her **5 simulasyon saniyesinde** bir mes
 Ornek:
 
 ```json
-{"schema_version":1,"run_id":"normal_adaptive_r1","scenario":"normal","control_mode":"adaptive","intersection_id":"junction_1","lane_id":"edge_12_0","sim_time_s":120.0,"vehicle_count":7,"queue_length":4,"waiting_time_s":38.0,"mean_speed_mps":2.1,"occupancy":0.31,"current_plan_id":"plan_low","event_ts_ms":1766400000123}
+{"schema_version":1,"run_id":"normal_adaptive_r1","scenario":"normal","control_mode":"adaptive","intersection_id":"junction_1","lane_id":"114333139#1_0","sim_time_s":120.0,"vehicle_count":7,"queue_length":4,"waiting_time_s":38.0,"mean_speed_mps":2.1,"occupancy":0.31,"current_plan_id":"plan_default","event_ts_ms":1766400000123}
 ```
 
 ## 5. Mesaj 2: Gosterge (`traffic.indicators`)
@@ -118,7 +118,7 @@ Karar servisi, her **gosterge mesaji** icin bir karar uretir ("degistir" veya "a
 Ornek:
 
 ```json
-{"schema_version":1,"run_id":"normal_adaptive_r1","scenario":"normal","control_mode":"adaptive","intersection_id":"junction_1","sim_time_s":120.0,"decision":"switch","from_plan_id":"plan_low","to_plan_id":"plan_high","density_level":"high","reason":"3 ardisik pencerede yuksek yogunluk","source_max_event_ts_ms":1766400000123,"applied_ts_ms":1766400002450}
+{"schema_version":1,"run_id":"normal_adaptive_r1","scenario":"normal","control_mode":"adaptive","intersection_id":"junction_1","sim_time_s":120.0,"decision":"switch","from_plan_id":"plan_default","to_plan_id":"plan_high","density_level":"high","reason":"3 ardisik pencerede yuksek yogunluk","source_max_event_ts_ms":1766400000123,"applied_ts_ms":1766400002450}
 ```
 
 ## 7. Gecikme olcumu
@@ -137,11 +137,31 @@ Parcalar (ClickHouse'ta hesaplanir):
 Iki tarafin saatleri ayni bilgisayarda calistigi icin gercek saatler karsilastirilabilir
 (deneyler tek bilgisayarda kosulacaktir).
 
-## 8. Acik konular
+## 8. Kavsak, serit ve plan adlari
 
-- Kavsak, serit ve plan adlari: A haritayi hazirlayinca bildirir, ornekler guncellenir.
-- Yogunluk esikleri ve plan sureleri: A'nin karar servisi dokumani (`docs/`) icinde tanimlanir.
-- Toplama tanimlari (Mesaj 2): Faz 4'te gercek veriyle dogrulanir.
-- Adaptif modda simulasyon hizi ve karar gecikmesi: SUMO'yu yavaslatma veya her pencerede karari bekleme secenekleri Faz 5'te A ve B birlikte kararlastirir.
-- Arac bazli metrikler (seyahat suresi, throughput, durus sayisi): SUMO'nun tripinfo ciktisindan gelir, kosu bitince ClickHouse'a dosyadan toplu yuklenir.
-- occupancy: SUMO yuzde (0-100) verir, A tarafinda 100'e bolunerek 0-1 yapilir.
+| `intersection_id` | Konum | Gelen serit sayisi |
+|---|---|---|
+| `junction_1` | Merkez (Milli Irade Meydani cevresi) | 21 |
+| `junction_2` | Merkezin dogusu | 5 |
+| `junction_3` | Kuzey | 22 |
+
+SUMO kavsak kimlikleri `simulation/config.toml` `[intersections]` icindedir. `lane_id`, SUMO'daki gelen serit
+kimligidir:
+
+- `junction_1`: `1024798802#0_0`, `1024798802#0_1`, `1024798803_0`, `1024798803_1`, `1024798806_0`, `1024798806_1`, `1024798816#0_0`, `114331725#2_0`, `114331725#2_1`, `114333139#1_0`, `114333139#1_1`, `200976551#3_0`, `200976551#3_1`, `227656436#1_0`, `227656436#1_1`, `598505220#0_0`, `83239151#2_0`, `83239151#2_1`, `83239151#2_2`, `875606262#2_0`, `875606262#2_1`
+- `junction_2`: `-1071268389#2_0`, `114333139#2_0`, `114333139#2_1`, `200976644#0_0`, `200976644#0_1`
+- `junction_3`: `1024798800#1_0`, `1024798800#1_1`, `122580056#3_0`, `122580056#3_1`, `122580057#1_0`, `122580057#1_1`, `122584319#1_0`, `122584319#1_1`, `227605310#2_0`, `227605310#2_1`, `875606262#1_0`, `875606262#1_1`, `875606263#1_0`, `875606263#1_1`, `875606264#0_0`, `875606264#0_1`, `875606265#1_0`, `875606265#1_1`, `875606265#4_0`, `875606265#4_1`, `875606268#1_0`, `875809864#1_0`
+
+| Plan kimligi | Anlami | Tanim |
+|---|---|---|
+| `plan_default` | Sabit sureli temel plan | `simulation/map/fixed_plan.add.xml` |
+| `plan_high` | Yuksek yogunluk plani | `simulation/map/high_plan.add.xml` |
+
+## 9. Uygulamada netlesen kararlar
+
+- Yogunluk esikleri ve kontrol parametreleri: `simulation/config.toml`; aciklamasi `docs/rapor.md` bolum 3.4.
+- Toplama tanimlari (Mesaj 2): Spark sonuclari yerel hesapla karsilastirildi, en buyuk fark 0,0005.
+- Adaptif modda hiz: kosucu her pencere sinirinda gostergeyi sinirli sure (`indicator_wait_s`) bekler.
+- Arac bazli metrikler (seyahat suresi, throughput, durus sayisi): SUMO'nun tripinfo ciktisindan
+  `simulation/analyze.py` ile hesaplanir ve sonuc dosyalarina yazilir; ClickHouse'a yuklenmez.
+- occupancy: TraCI yuzde (0-100) verir, A tarafinda 100'e bolunerek 0-1 yapilir.
