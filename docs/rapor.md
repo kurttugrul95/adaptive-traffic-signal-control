@@ -20,10 +20,9 @@ servisinde verilir.
 
 ## 2. Sistem mimarisi
 
-```
-SUMO (TraCI) → Kafka producer → Kafka → Spark Structured Streaming → ClickHouse / Grafana
-Spark göstergeleri → Karar servisi → TraCI ile sinyal planı değişimi
-```
+![Sistem mimarisi ve veri akışı](gorseller/mimari.png)
+
+**Şekil 1** — Sistem mimarisi ve veri akışı.
 
 | Bileşen | Görev | Sorumlu |
 |---|---|---|
@@ -40,6 +39,23 @@ koda gömülü değildir. Mesaj biçimleri `contracts/messages.md` içinde tanı
 Bütün servisler Docker Compose ile tek komutla başlar (bkz. kök `README.md`). Sürümler: Apache Kafka 3.9.0 (tek düğüm,
 KRaft), Spark 3.5.3 (`local[2]`), ClickHouse 24.8, Grafana 11.3.0, SUMO 1.28.0, Python 3.12. 16 GB'lık bilgisayar için
 bellek sınırları: Kafka 1 GB, ClickHouse 2 GB, Spark 2 GB, Grafana 0,5 GB, simülasyon 1 GB.
+
+### 2.1 Kullanılan üçüncü taraf yazılım ve kütüphaneler
+
+| Yazılım / kütüphane | Sürüm | Kullanım amacı |
+|---|---|---|
+| Eclipse SUMO (`netconvert`, `duarouter`, `randomTrips.py`, `tlsCycleAdaptation.py`) | 1.28.0 | Ağ üretimi, talep üretimi, sabit planlar, simülasyon |
+| traci, sumolib (Python) | 1.28.0 | Simülasyondan okuma ve sinyal kontrolü |
+| kafka-python | 2.3.3 | Kafka üreticisi ve tüketicisi |
+| matplotlib | 3.11 | Karşılaştırma grafiği |
+| Apache Kafka | 3.9.0 | Mesaj taşıma |
+| Apache Spark (PySpark) | 3.5.3 | Pencereli akış işleme |
+| spark-sql-kafka-0-10 | 3.5.3 | Spark–Kafka bağlantısı |
+| ClickHouse | 24.8 | Kayıt ve sorgulama |
+| Grafana ve `grafana-clickhouse-datasource` eklentisi | 11.3.0 | Canlı pano |
+| Docker, Docker Compose | — | Servislerin paketlenmesi ve başlatılması |
+
+Harita verisi: © OpenStreetMap contributors (ODbL), Overpass API ile indirilmiştir.
 
 ## 3. Yöntem
 
@@ -136,7 +152,7 @@ Değerler 3 tekrarın ortalaması ± standart sapmadır. Değişim = (adaptif �
 
 ![Sabit ve adaptif karşılaştırma](gorseller/karsilastirma.png)
 
-**Şekil 1** — Sabit ve adaptif kontrol karşılaştırması.
+**Şekil 2** — Sabit ve adaptif kontrol karşılaştırması.
 
 Adaptif kontrol, kuyruk eşiğini aşan yoğun_1 senaryosunda (koşu başına 2–4 plan değişikliği) belirgin fark yaratmıştır.
 Normal senaryoda eşik aşılmadığı için plan değişmemiş (koşularda 0–1 değişiklik), sonuçlar aynıdır; bu beklenen
@@ -153,7 +169,9 @@ davranıştır.
 | İşlenen kayıt/sn, sabit (simülasyon beklemez) | ≈ 210–255 girdi; Spark gecikmesi 45–55 sn'ye çıkar |
 | Doğruluk (Spark göstergesi ile yerel hesap) | en büyük fark 0,0005 |
 
-Her koşuda 17280 ölçüm (48 şerit × 360 örnek) ve 177 gösterge ClickHouse'a eksiksiz yazılmıştır.
+**Veri akışının sürekliliği.** Raporlanan 18 koşunun her birinde beklenen 17280 ölçümün (48 şerit × 360 örnek) tamamı
+ClickHouse'a yazılmıştır (toplam 311040 kayıt, kayıp yok). Her koşuda 177 gösterge üretilmiştir; 1800 saniyelik koşunun
+60 penceresinden sonuncusu, watermark'ı ilerletecek yeni veri gelmediği için kapanmaz (59 pencere × 3 kavşak).
 
 ## 5. Tartışma ve sınırlılıklar
 
@@ -185,12 +203,12 @@ başına plan zaman çizelgesini gösterir.
 
 ![Kavşak durumu, seçili plan, kuyruk ve bekleme](gorseller/pano_durum.jpg)
 
-**Şekil 2** — Kavşakların anlık durumu, seçili plan, kuyruk ve bekleme grafikleri (yoğun_1, adaptif, tekrar 2).
+**Şekil 3** — Kavşakların anlık durumu, seçili plan, kuyruk ve bekleme grafikleri (yoğun_1, adaptif, tekrar 2).
 Panodaki kuyruk ve bekleme değerleri kavşak toplamlarıdır (bölüm 3.4).
 
 ![Plan geçişleri, gecikme ve zaman çizelgesi](gorseller/pano_gecisler.jpg)
 
-**Şekil 3** — Kontrol değişiklikleri, uçtan uca gecikme, işlenen kayıt/saniye ve plan zaman çizelgesi (aynı koşu).
+**Şekil 4** — Kontrol değişiklikleri, uçtan uca gecikme, işlenen kayıt/saniye ve plan zaman çizelgesi (aynı koşu).
 Zaman çizelgesinde `junction_1` ve `junction_2` satırları kesintisiz şerit yerine ince çizgiler hâlinde çizilmektedir;
 plan geçişlerinin doğru listesi üstteki tablodadır.
 
