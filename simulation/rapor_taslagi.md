@@ -67,7 +67,9 @@ plana karşı yapılır.
 
 ### 3.4 Göstergeler ve karar kuralı
 Spark, her kavşak için 30 sn'lik pencerelerde ortalama kuyruk uzunluğu, ortalama bekleme süresi, ortalama hız ve
-doluluk hesaplar. Karar servisi (`controller.py`):
+doluluk hesaplar. Burada "kuyruk" ve "bekleme" kavşağın bütün gelen şeritlerindeki toplamların pencere ortalamasıdır
+(bekleme süresi araç başına değil, kavşaktaki araçların toplam bekleme süresidir; bölüm 4.1'deki araç başına değerler
+SUMO `tripinfo` çıktısından gelir). Karar servisi (`controller.py`):
 
 - `avg_queue_length ≥ high_on` olan 3 ardışık pencere → `plan_high` (yoğun_1 talebinden Webster ile hesaplanmış plan);
 - `plan_high` iken `avg_queue_length < high_off` olan 3 ardışık pencere → `plan_default` (histerezis);
