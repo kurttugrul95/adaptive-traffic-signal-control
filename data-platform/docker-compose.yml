@@ -1,0 +1,183 @@
+# Veri platformu: Kafka, ClickHouse, Spark ve Grafana.
+#
+# Once: cp .env.example .env  (ve CHANGE_ME parolalarini degistir)
+# Calistirma (data-platform/ klasorunde):
+#   docker compose --env-file .env --env-file config/platform.env up -d
+#
+# Topic adlari, portlar ve bellek sinirlari config/platform.env dosyasindan gelir.
+# Parolalar Git'e girmeyen .env dosyasindan gelir.
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: ${KAFKA_SERVICE}
+    mem_limit: ${KAFKA_MEM_LIMIT}
+    ports:
+      # Bilgisayardaki programlar (sahte uretici, SUMO) buradan baglanir.
+      - "${KAFKA_HOST_PORT}:9092"
+    environment:
+      # KRaft modu: tek dugum hem broker hem controller (ZooKeeper gerekmez).
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # HOST: bilgisayardan (localhost:9092), INTERNAL: diger container'lardan (kafka:19092)
+      KAFKA_LISTENERS: HOST://:9092,INTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_HOST_PORT},INTERNAL://${KAFKA_SERVICE}:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # Tek dugum oldugu icin ic topic'lerin kopyasi 1.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: ${KAFKA_TOPIC_REPLICATION}
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: ${KAFKA_TOPIC_REPLICATION}
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: ${CLICKHOUSE_SERVICE}
+    mem_limit: ${CLICKHOUSE_MEM_LIMIT}
+    ports:
+      - "${CLICKHOUSE_HTTP_PORT}:8123"
+      - "${CLICKHOUSE_NATIVE_PORT}:9000"
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      # Parola config/platform.env'de degil, Git'e girmeyen .env dosyasindadir.
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?data-platform/.env dosyasinda CLICKHOUSE_PASSWORD tanimli olmali}
+    volumes:
+      # Container silinse bile kayitlar kalir.
+      - clickhouse_data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # Spark: tek container, kumesiz (local[2]). Kafka'dan olcumleri okur.
+  # Ilk calistirmada Kafka baglanti paketini internetten indirir.
+  spark:
+    image: apache/spark:3.5.3-python3
+    container_name: ${SPARK_SERVICE}
+    mem_limit: ${SPARK_MEM_LIMIT}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      clickhouse-init:
+        condition: service_completed_successfully
+    environment:
+      CLICKHOUSE_HOST: ${CLICKHOUSE_SERVICE}
+      # Container icinden ClickHouse HTTP portu (ana bilgisayara acilan port degil).
+      CLICKHOUSE_HTTP_PORT_INTERNAL: 8123
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      KAFKA_BOOTSTRAP_INTERNAL: ${KAFKA_SERVICE}:19092
+      TOPIC_MEASUREMENTS: ${TOPIC_MEASUREMENTS}
+      TOPIC_INDICATORS: ${TOPIC_INDICATORS}
+      TOPIC_DECISIONS: ${TOPIC_DECISIONS}
+      WINDOW_SECONDS: ${WINDOW_SECONDS}
+      WATERMARK_SECONDS: ${WATERMARK_SECONDS}
+    volumes:
+      - ./spark:/app:ro
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --driver-memory
+      - ${SPARK_DRIVER_MEMORY}
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3
+      - --conf
+      - spark.jars.ivy=/tmp/ivy
+      - /app/indicators_job.py
+
+  # Grafana: panolar. ClickHouse baglantisi grafana/provisioning/ ile otomatik tanimlanir.
+  # Ilk calistirmada ClickHouse eklentisini internetten indirir.
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: ${GRAFANA_SERVICE}
+    mem_limit: ${GRAFANA_MEM_LIMIT}
+    ports:
+      - "${GRAFANA_PORT}:3000"
+    depends_on:
+      clickhouse-init:
+        condition: service_completed_successfully
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?data-platform/.env dosyasinda GRAFANA_ADMIN_PASSWORD tanimli olmali}
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # provisioning/datasources/clickhouse.yml bunlari okur
+      CH_HOST: ${CLICKHOUSE_SERVICE}
+      CH_PORT: 9000
+      CH_DB: ${CLICKHOUSE_DB}
+      CH_USER: ${CLICKHOUSE_USER}
+      CH_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+
+  # ClickHouse tablolarini olusturur ve biter (bir kerelik is).
+  # clickhouse/init.sql tekrar calisirsa mevcut veriye dokunmaz (IF NOT EXISTS).
+  clickhouse-init:
+    image: clickhouse/clickhouse-server:24.8
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      CH_HOST: ${CLICKHOUSE_SERVICE}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - ./clickhouse/init.sql:/init.sql:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        clickhouse-client --host "$$CH_HOST" --user "$$CLICKHOUSE_USER" \
+          --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" \
+          --multiquery < /init.sql
+        echo "Tablolar:"
+        clickhouse-client --host "$$CH_HOST" --user "$$CLICKHOUSE_USER" \
+          --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" \
+          -q "SHOW TABLES"
+
+  # Topic'leri olusturur ve biter (bir kerelik is).
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      BOOTSTRAP: ${KAFKA_SERVICE}:19092
+      PARTITIONS: ${KAFKA_TOPIC_PARTITIONS}
+      REPLICATION: ${KAFKA_TOPIC_REPLICATION}
+      TOPICS: ${TOPIC_MEASUREMENTS} ${TOPIC_INDICATORS} ${TOPIC_DECISIONS}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        for t in $$TOPICS; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server $$BOOTSTRAP \
+            --create --if-not-exists --topic $$t \
+            --partitions $$PARTITIONS --replication-factor $$REPLICATION
+        done
+        echo "Topic listesi:"
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server $$BOOTSTRAP --list
+
+volumes:
+  clickhouse_data:
+  grafana_data:

@@ -1,0 +1,311 @@
+{
+  "uid": "traffic-control",
+  "title": "Trafik sinyal kontrolü",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "5s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "tags": [
+    "trafik"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "run_id",
+        "label": "Koşu (run_id)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "definition": "SELECT run_id FROM indicators GROUP BY run_id ORDER BY max(produced_ts_ms) DESC",
+        "query": "SELECT run_id FROM indicators GROUP BY run_id ORDER BY max(produced_ts_ms) DESC",
+        "current": {},
+        "options": [],
+        "hide": 0,
+        "regex": "",
+        "skipUrlSync": false,
+        "refresh": 1,
+        "sort": 0,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Kavşakların anlık durumu (son pencere)",
+      "type": "table",
+      "description": "Her kavşağın en son kapanan 30 sn'lik penceresinin göstergeleri.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 14,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT intersection_id AS Kavsak, argMax(avg_queue_length, window_end_sim_s) AS Kuyruk, argMax(avg_waiting_time_s, window_end_sim_s) AS Bekleme_s, argMax(avg_speed_mps, window_end_sim_s) AS Hiz_mps, argMax(avg_occupancy, window_end_sim_s) AS Doluluk, max(window_end_sim_s) AS Sim_sn FROM indicators WHERE run_id = '${run_id}' GROUP BY intersection_id ORDER BY intersection_id",
+          "queryType": "table"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Seçili plan ve yoğunluk (son karar)",
+      "type": "table",
+      "description": "Karar servisinin her kavşak için verdiği son karar.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 0,
+        "w": 10,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT intersection_id AS Kavsak, argMax(to_plan_id, sim_time_s) AS Plan, argMax(density_level, sim_time_s) AS Yogunluk, max(sim_time_s) AS Sim_sn FROM decisions WHERE run_id = '${run_id}' GROUP BY intersection_id ORDER BY intersection_id",
+          "queryType": "table"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Ortalama kuyruk uzunluğu",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "rawSql": "SELECT fromUnixTimestamp64Milli(max_event_ts_ms) AS time, intersection_id, avg_queue_length FROM indicators WHERE run_id = '${run_id}' ORDER BY time",
+          "queryType": "timeseries"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Ortalama bekleme süresi (s)",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "rawSql": "SELECT fromUnixTimestamp64Milli(max_event_ts_ms) AS time, intersection_id, avg_waiting_time_s FROM indicators WHERE run_id = '${run_id}' ORDER BY time",
+          "queryType": "timeseries"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Kontrol değişiklikleri (plan geçişleri)",
+      "type": "table",
+      "description": "Yalnızca 'switch' kararları; Zaman = planın SUMO'ya uygulandığı gerçek saat.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT fromUnixTimestamp64Milli(applied_ts_ms) AS Zaman, intersection_id AS Kavsak, from_plan_id AS Eski_plan, to_plan_id AS Yeni_plan, density_level AS Yogunluk, reason AS Neden, end_to_end_latency_ms AS Gecikme_ms FROM decisions WHERE run_id = '${run_id}' AND decision = 'switch' ORDER BY applied_ts_ms DESC",
+          "queryType": "table"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Uçtan uca gecikme (ms)",
+      "type": "table",
+      "description": "applied_ts_ms - source_max_event_ts_ms (contracts/messages.md bölüm 7).",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 15,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT round(avg(end_to_end_latency_ms)) AS Ortalama, round(quantile(0.95)(end_to_end_latency_ms)) AS P95, max(end_to_end_latency_ms) AS En_buyuk, count() AS Karar_sayisi FROM decisions WHERE run_id = '${run_id}' AND decision = 'switch'",
+          "queryType": "table"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "İşlenen kayıt / saniye",
+      "type": "table",
+      "description": "Ölçüm mesajı sayısı / ölçümlerin kapsadığı gerçek süre.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 19,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "rawSql": "SELECT count() AS Kayit, round(count() / greatest((max(event_ts_ms) - min(event_ts_ms)) / 1000, 1), 2) AS Kayit_sn FROM measurements WHERE run_id = '${run_id}'",
+          "queryType": "table"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Plan zaman çizelgesi (kavşak başına)",
+      "type": "state-timeline",
+      "description": "Her kavşakta o anda uygulanan plan. Kararların zamanına göre: switch = uygulama anı, keep = karar anı.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "rawSql": "SELECT fromUnixTimestamp64Milli(coalesce(applied_ts_ms, source_max_event_ts_ms)) AS time, intersection_id, multiIf(to_plan_id = 'plan_default', 0, to_plan_id = 'plan_high', 1, 2) AS plan FROM decisions WHERE run_id = '${run_id}' ORDER BY time",
+          "queryType": "timeseries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 70,
+            "lineWidth": 0
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "plan_default",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "plan_high",
+                  "color": "red",
+                  "index": 1
+                },
+                "2": {
+                  "text": "diğer plan",
+                  "color": "yellow",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+# Bu klasordeki .json panolari Grafana acilirken otomatik yukler.
+apiVersion: 1
+
+providers:
+  - name: trafik
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards

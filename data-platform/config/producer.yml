@@ -1,0 +1,42 @@
+# Sahte olcum ureticisinin ayarlari.
+# Mesaj bicimi: contracts/messages.md (Mesaj 1).
+# DIKKAT: Kavsak, serit ve plan adlari GECICIDIR. Developer A haritayi
+# kesinlestirince burasi guncellenir (kod degismez).
+
+schema_version: 1
+
+# Olcum araligi: sozlesmeye gore her 5 simulasyon saniyesinde bir.
+measurement_interval_sim_s: 5
+
+# Gercek saatte bir olcum turu arasinda beklenecek sure (saniye).
+# Simulasyonu hizlandirmak icin kucuk tutulur; 0 = beklemeden.
+real_interval_s: 1.0
+
+# Kosu bilgileri (run_id = <scenario>_<control_mode>_r<n>)
+run:
+  scenario: normal        # normal | yogun_1 | yogun_2
+  control_mode: fixed     # fixed | adaptive
+  repeat: 1
+  duration_sim_s: 600
+
+# Gecici kavsak ve serit adlari
+intersections:
+  junction_1:
+    lanes: [edge_11_0, edge_12_0, edge_13_0]
+  junction_2:
+    lanes: [edge_21_0, edge_22_0]
+  junction_3:
+    lanes: [edge_31_0, edge_32_0, edge_33_0]
+
+# Gecici plan adlari (sozlesme ornekleri: plan_low, plan_high)
+plans:
+  default: plan_low
+
+# Senaryo profilleri: trafik yogunlugu carpani (1.0 = normal).
+scenarios:
+  normal:
+    demand_factor: 1.0
+  yogun_1:
+    demand_factor: 2.0
+  yogun_2:
+    demand_factor: 3.0
