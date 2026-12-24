@@ -1,0 +1,31 @@
+# data-platform/docker-compose.yml uzerine eklenir; butun sistem tek komutla baslar.
+# Depo kokunden:
+#   docker compose --env-file data-platform/.env --env-file data-platform/config/platform.env \
+#     -f data-platform/docker-compose.yml -f simulation/docker-compose.sim.yml up -d --build
+# Yollar ilk compose dosyasinin klasorune (data-platform/) goredir.
+
+services:
+  spark:
+    healthcheck:
+      # Spark arayuzu (4040) acilinca is baslamis demektir
+      test: ["CMD", "bash", "-c", "</dev/tcp/$$(hostname)/4040"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+
+  simulation:
+    build: ../simulation
+    container_name: simulation
+    mem_limit: 1g
+    restart: "no"
+    depends_on:
+      spark:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: ${KAFKA_SERVICE}:19092
+    volumes:
+      - ../simulation/output:/app/output
+    command:
+      - --scenario=${SCENARIO:-yogun_1}
+      - --mode=${MODE:-adaptive}
+      - --repeat=${REPEAT:-1}

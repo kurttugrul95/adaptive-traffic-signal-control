@@ -1,0 +1,6 @@
+.venv
+output
+__pycache__
+**/__pycache__
+results
+results_kafka

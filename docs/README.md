@@ -1,2 +1,2 @@
 # docs
-Rapor taslaklari, mimari semalar ve notlar bu klasorde bulunur.
+Rapor (`rapor.md`) ve raporda kullanilan gorseller (`gorseller/`).
