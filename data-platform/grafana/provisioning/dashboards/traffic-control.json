@@ -23,15 +23,15 @@
           "type": "grafana-clickhouse-datasource",
           "uid": "clickhouse"
         },
-        "definition": "SELECT DISTINCT run_id FROM indicators ORDER BY run_id",
-        "query": "SELECT DISTINCT run_id FROM indicators ORDER BY run_id",
+        "definition": "SELECT run_id FROM indicators GROUP BY run_id ORDER BY max(produced_ts_ms) DESC",
+        "query": "SELECT run_id FROM indicators GROUP BY run_id ORDER BY max(produced_ts_ms) DESC",
         "current": {},
         "options": [],
         "hide": 0,
         "regex": "",
         "skipUrlSync": false,
         "refresh": 1,
-        "sort": 1,
+        "sort": 0,
         "includeAll": false,
         "multi": false
       }
@@ -240,6 +240,72 @@
           "queryType": "table"
         }
       ]
+    },
+    {
+      "id": 8,
+      "title": "Plan zaman çizelgesi (kavşak başına)",
+      "type": "state-timeline",
+      "description": "Her kavşakta o anda uygulanan plan. Kararların zamanına göre: switch = uygulama anı, keep = karar anı.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "rawSql": "SELECT fromUnixTimestamp64Milli(coalesce(applied_ts_ms, source_max_event_ts_ms)) AS time, intersection_id, multiIf(to_plan_id = 'plan_default', 0, to_plan_id = 'plan_high', 1, 2) AS plan FROM decisions WHERE run_id = '${run_id}' ORDER BY time",
+          "queryType": "timeseries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 70,
+            "lineWidth": 0
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "plan_default",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "plan_high",
+                  "color": "red",
+                  "index": 1
+                },
+                "2": {
+                  "text": "diğer plan",
+                  "color": "yellow",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8
+      }
     }
   ]
 }
