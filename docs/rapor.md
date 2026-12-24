@@ -1,7 +1,4 @@
-# Gerçek Zamanlı Büyük Veri Tabanlı Adaptif Trafik Sinyal Kontrol Sistemi — Rapor Taslağı
-
-> Taslak (Developer A bölümleri). `[B]` ile işaretli yerleri Developer B tamamlar. Tüm sayılar
-> `simulation/results_kafka/` içindeki dosyalardan alınmıştır. Son hâl `docs/` altına taşınabilir.
+# Gerçek Zamanlı Büyük Veri Tabanlı Adaptif Trafik Sinyal Kontrol Sistemi
 
 ## Özet
 
@@ -33,12 +30,16 @@ Spark göstergeleri → Karar servisi → TraCI ile sinyal planı değişimi
 | SUMO + TraCI | Simülasyon, her 5 sn'de gelen şerit başına ölçüm (Mesaj 1) | A |
 | Kafka (`traffic.measurements`, `traffic.indicators`, `traffic.decisions`) | Mesaj taşıma | B |
 | Spark | 30 sn'lik pencerelerde kavşak göstergeleri | B |
-| ClickHouse, Grafana | Saklama, canlı gösterim `[B]` | B |
+| ClickHouse 24.8 | Ham ölçüm, gösterge ve karar kayıtları | B |
+| Grafana 11.3.0 | Canlı pano | B |
 | Karar servisi | Gösterge → karar (`keep`/`switch`) → TraCI | A |
 
 Servis, topic ve eşik adları yapılandırma dosyalarındadır (`simulation/config.toml`, `data-platform/config/`),
-koda gömülü değildir. Mesaj biçimleri `contracts/messages.md` içinde tanımlıdır. `[B: Docker Compose, bellek
-sınırları ve tek komutla başlatma]`
+koda gömülü değildir. Mesaj biçimleri `contracts/messages.md` içinde tanımlıdır.
+
+Bütün servisler Docker Compose ile tek komutla başlar (bkz. kök `README.md`). Sürümler: Apache Kafka 3.9.0 (tek düğüm,
+KRaft), Spark 3.5.3 (`local[2]`), ClickHouse 24.8, Grafana 11.3.0, SUMO 1.28.0, Python 3.12. 16 GB'lık bilgisayar için
+bellek sınırları: Kafka 1 GB, ClickHouse 2 GB, Spark 2 GB, Grafana 0,5 GB, simülasyon 1 GB.
 
 ## 3. Yöntem
 
@@ -87,8 +88,11 @@ Eşikler yalnızca ayar tohumları 101–103 ile seçilmiştir; raporlanan koşu
 ### 3.5 Deney düzeneği
 Koşular tek makinede (Windows 11, 16 GB) Kafka → Spark → ClickHouse hattından geçirilerek alınmıştır. Spark işi tek
 bir genel watermark kullandığı için her koşudan önce Kafka konuları ve Spark kapsayıcısı sıfırlanmıştır. Adaptif
-modda koşucu her 30 sn'lik pencere sınırında ilgili göstergeler gelene kadar simülasyonu bekletir; böylece karar,
-gerçek zamandaki gecikmeye değil simülasyon saatine bağlıdır ve koşular tekrarlanabilirdir.
+modda koşucu her 30 sn'lik pencere sınırında bir önceki pencerenin göstergelerini en fazla `indicator_wait_s` = 10 sn
+(gerçek zaman) bekler. Ölçümde göstergeler çoğunlukla bu süreden geç gelmiş, kararların yaklaşık %95'i bir pencere
+(30 simülasyon saniyesi) eski göstergeyle, yani pencere kapandıktan 60 sn sonra alınmıştır. Sonuçlar bu gecikmeli
+kontrolün sonuçlarıdır; gecikme donanım hızına bağlı olduğu için başka bir bilgisayarda kararların zamanı ve
+sonuçlar bir miktar değişebilir.
 
 ## 4. Bulgular
 
@@ -130,7 +134,9 @@ Değerler 3 tekrarın ortalaması ± standart sapmadır. Değişim = (adaptif �
 | Tamamlanan yolculuk | 542,0 ± 13,4 | 555,3 ± 7,7 | +2,5% |
 | Işınlanma | 3,3 ± 1,3 | 5,3 ± 2,4 | +60,0% |
 
-**Şekil 1** — Sabit ve adaptif karşılaştırma grafiği: `simulation/results_kafka/comparison.png`.
+![Sabit ve adaptif karşılaştırma](gorseller/karsilastirma.png)
+
+**Şekil 1** — Sabit ve adaptif kontrol karşılaştırması.
 
 Adaptif kontrol, kuyruk eşiğini aşan yoğun_1 senaryosunda (koşu başına 2–4 plan değişikliği) belirgin fark yaratmıştır.
 Normal senaryoda eşik aşılmadığı için plan değişmemiş (koşularda 0–1 değişiklik), sonuçlar aynıdır; bu beklenen
@@ -158,9 +164,10 @@ Her koşuda 17280 ölçüm (48 şerit × 360 örnek) ve 177 gösterge ClickHouse
 - **Duruş sayısı:** Yoğun_1'de adaptif planda araç başına duruş %2 arttı; iyileşme bekleme ve hızdadır.
 - **Eşik ayarı:** Eşikler elle ve yalnızca 101–103 tohumlarıyla seçilmiştir; optimize edilmemiştir. Koşu başına
   anahtarlama sayısı düşüktür.
-- **Gecikme:** Spark gecikmesi (≈ 20 sn) 30 sn'lik pencere, 10 sn watermark ve `local[2]`, 2 GB sınırlı kaynaklı
-  bir tek makine kurulumunun sonucudur; kontrol kararı en erken pencerenin kapanışından 35 sn sonra uygulanabilir.
-  Hız ölçümleri simülasyon saatinden değil gerçek zamandan etkilenir, bu yüzden değerler bu donanım için geçerlidir.
+- **Gecikme:** Ölçülen Spark gecikmesi (≈ 20 sn) `local[2]`, 2 GB sınırlı tek makinedeki işlem süresini ve koşucunun
+  pencere sınırlarındaki beklemelerini birlikte içerir. Değerler bu donanım ve bu düzenek için geçerlidir.
+- **Gösterge yaşı:** Kararlar çoğunlukla bir pencere eski göstergeyle alınmıştır (bölüm 3.5). `indicator_wait_s`
+  artırılarak gecikmesiz kontrol denenebilir; bu durumda koşular uzar. Bu deney yapılmamıştır.
 - **Kapsam:** Tek bölge, üç kavşak ve 1800 sn'lik senaryolar. Genelleme için farklı ağlar ve daha çok tekrar gerekir.
 
 ## 6. Sonuç
@@ -170,16 +177,32 @@ Eşik tabanlı, histerezisli ve minimum aralıklı bir karar servisi, yüksek ta
 ClickHouse) üzerinden ölçülen uçtan uca gecikme ortalama 36 sn'dir. Hafif yoğun ani yığılmada (yoğun_2) kazanç küçüktür
 ve istatistiksel olarak kesin değildir.
 
-## 7. Dashboard ve yeniden çalıştırma `[B]`
+## 7. Dashboard ve yeniden çalıştırma
 
-`[B: Grafana ekran görüntüleri (kavşak durumu, seçili plan, kuyruk/bekleme, kontrol zaman çizelgesi) ve
-tek komutla başlatma adımları; kök README'ye bağlantı]`
+Grafana panosu ("Trafik sinyal kontrolü") seçilen koşu için üç kavşağın son durumunu, seçili planı ve yoğunluk
+düzeyini, kuyruk ve bekleme grafiklerini, plan geçişlerini, uçtan uca gecikmeyi, işlenen kayıt/saniyeyi ve kavşak
+başına plan zaman çizelgesini gösterir.
 
-Simülasyon tarafının çalıştırma adımları `simulation/README.md` içindedir.
+![Kavşak durumu, seçili plan, kuyruk ve bekleme](gorseller/pano_durum.jpg)
+
+**Şekil 2** — Kavşakların anlık durumu, seçili plan, kuyruk ve bekleme grafikleri (yoğun_1, adaptif, tekrar 2).
+Panodaki kuyruk ve bekleme değerleri kavşak toplamlarıdır (bölüm 3.4).
+
+![Plan geçişleri, gecikme ve zaman çizelgesi](gorseller/pano_gecisler.jpg)
+
+**Şekil 3** — Kontrol değişiklikleri, uçtan uca gecikme, işlenen kayıt/saniye ve plan zaman çizelgesi (aynı koşu).
+Zaman çizelgesinde `junction_1` ve `junction_2` satırları kesintisiz şerit yerine ince çizgiler hâlinde çizilmektedir;
+plan geçişlerinin doğru listesi üstteki tablodadır.
+
+Veri platformunun temiz kurulumu ayrıca denenmiştir. Bütün sistemin (simülasyon dahil) tek komutla açılıp bir adaptif
+koşuyu tamamladığı geliştirme bilgisayarında doğrulanmıştır. Çalıştırma adımları kök `README.md` içindedir.
 
 ## Kaynaklar
 
 - OpenStreetMap contributors. OpenStreetMap veri tabanı (ODbL). <https://www.openstreetmap.org/copyright>
 - Lopez, P. A. ve ark. Microscopic Traffic Simulation using SUMO. IEEE ITSC, 2018.
 - Webster, F. V. Traffic Signal Settings. Road Research Technical Paper No. 39, HMSO, 1958.
-- Apache Kafka, Apache Spark (Structured Streaming), ClickHouse, Grafana belgeleri `[B: sürümler]`.
+- Apache Kafka 3.9 belgeleri, <https://kafka.apache.org/documentation/>
+- Apache Spark 3.5.3 Structured Streaming kılavuzu, <https://spark.apache.org/docs/3.5.3/structured-streaming-programming-guide.html>
+- ClickHouse belgeleri, <https://clickhouse.com/docs>
+- Grafana belgeleri, <https://grafana.com/docs/>
