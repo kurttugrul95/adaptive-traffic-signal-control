@@ -158,10 +158,10 @@ Sonra, depo kokunden bir kosu (`--sink kafka` varsayilandir):
 simulation/.venv/Scripts/python simulation/run_sim.py --scenario yogun_1 --mode adaptive --repeat 1
 ```
 
-Adaptif modda kosucu her 30 sn'lik pencere sinirinda, bir onceki pencerenin uc kavsak gostergesi
-`traffic.indicators`'tan gelene kadar (en fazla `indicator_wait_s`) simulasyonu bekletir. Boylece karar,
-gostergenin varis zamanina degil simulasyon saatine baglidir ve kosular tekrarlanabilir. Spark gecikmesi
-simulasyonun duraklama suresini belirler (asagidaki olcumlere bakin).
+Adaptif modda kosucu her 30 sn'lik pencere sinirinda, bir onceki pencerenin uc kavsak gostergesini en fazla
+`indicator_wait_s` (10 sn) bekler. Olcumlerde gostergeler cogunlukla daha gec gelmis, kararlarin yaklasik %95'i
+bir pencere (30 simulasyon saniyesi) eski gostergeyle alinmistir. Deger artirilirsa gecikme azalir, kosu uzar
+(denenmedi). Sonuclar donanim hizina bir miktar baglidir.
 
 **Onemli: bir platform ayaginda tek kosu.** Spark isi tek bir kuresel watermark kullanir. Bir kosu simulasyon
 saatini 1800'e tasiyinca, sonraki kosunun (saat yeniden 0'dan baslar) olcumleri "gec veri" sayilip atilir ve
@@ -240,11 +240,10 @@ Boru hatti olcumleri (`results_kafka/pipeline.csv`, 18 kosu, her kosuda 17280 ol
 
 Bu sayilarin anlami ve sinirlari:
 
-- Gecikme, simulasyon saati ile gercek zaman arasindaki iliskiye baglidir: olcumler hizlandirilmis simulasyonda
-  uretilir, kosucu her pencere sinirinda Spark'i bekler. Spark'in 30 sn'lik pencere + 10 sn watermark ile
-  gostergeyi yazmasi gercek zamanda yaklasik 20 sn surmektedir; bu, platformun (local[2], 2 GB) kapasitesidir.
-- Adaptif kosular bu yuzden yaklasik 11 dakika surer (simulasyon 1800 sn); `indicator_wait_s` bu
-  bekleme icindir. Her adaptif kosuda 173-174 karar kaydi vardir (177 gosterge, son pencereler karar uretmez).
+- Spark gecikmesi hem platformun islem suresini (local[2], 2 GB) hem kosucunun pencere sinirlarindaki
+  beklemelerini icerir; bu donanim icin gecerlidir.
+- Adaptif kosular yaklasik 11 dakika surer (60 pencere x en fazla 10 sn bekleme). Her adaptif kosuda 173-174
+  karar kaydi vardir.
 - Anahtarlama sayisi dusuktur (kosu basina 0-4); esikler yalnizca 101-103 tohumlariyla ayarlanmistir, deney
   tohumlari 1-3'tur.
 - Tum kosular tek makinede, tek Spark kapsayicisiyla alinmistir; kosular arasinda Kafka ve Spark

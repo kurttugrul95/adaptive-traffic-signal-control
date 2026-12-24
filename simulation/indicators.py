@@ -84,8 +84,8 @@ class IndicatorFeed:
 
     Spark bir pencereyi ancak simulasyon saati watermark kadar ilerleyince kapatir ve bu gercek zamanda
     gecikmeyle gelir. Simulasyon cok daha hizli kosar; bu yuzden her pencere sinirinda, bir onceki
-    pencerenin butun kavsak gostergeleri gelene kadar (en fazla wait_s) beklenir. Boylece kararlar
-    gostergelerin varis zamanina degil simulasyon saatine baglidir ve kosular tekrarlanabilir.
+    pencerenin butun kavsak gostergeleri icin en fazla wait_s beklenir. Sure dolarsa gosterge sonraki
+    pencere sinirinda islenir (karar bir pencere gecikir).
     """
 
     def __init__(self, source, junctions, window_s, wait_s):
